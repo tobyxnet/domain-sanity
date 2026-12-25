@@ -22,10 +22,11 @@ async function main() {
   const domains = parseDomains(await readFile(file, 'utf8'));
 
   for (const domain of domains) {
-    const { ok, line } = await checkDomain(domain);
-    console.log(line);
-    if (!ok) {
-      process.exitCode = 1;
+    for (const { ok, line } of await checkDomain(domain)) {
+      console.log(line);
+      if (!ok) {
+        process.exitCode = 1;
+      }
     }
   }
 }

@@ -1,6 +1,6 @@
 # domain-sanity
 
-A small command line tool that reads a list of domains and counts the SPF lookups of each.
+A small command line tool that reads a list of domains, counts the SPF lookups of each and checks their MX records.
 
 Why would you want that? SPF only allows 10 DNS lookups per check. Anything above makes SPF fail. Every mail service you add with an `include:` brings its own lookups along, but you have to traverse the lookups to count.
 
@@ -25,13 +25,27 @@ Put your domains in a text file, one per line. Blank lines and lines starting wi
 ```
 
 ```
-OK	0	example.com
-OK	1	gmail.com
-OK	10	github.com
-ERROR	-	does-not-exist-x7q2.com	does-not-exist-x7q2.com has no SPF record
+OK	SPF	0	example.com
+OK	MX	1	example.com	NULL RECORD
+OK	SPF	1	gmail.com
+OK	MX	5	gmail.com
+OK	SPF	10	github.com
+OK	MX	1	github.com
+ERROR	SPF	-	does-not-exist-x7q2.com	does-not-exist-x7q2.com has no SPF record
+ERROR	MX	0	does-not-exist-x7q2.com	NO RECORDS
 ```
 
-You get `OK`, `OVER` or `ERROR`, then the number of lookups and the domain. Errors also say what went wrong. The columns are separated by tabs, so you can pipe the output into other tools.
+You get one line per check, with these columns:
+
+1. `OK`, `OVER` (too many SPF lookups) or `ERROR`
+2. The check, `SPF` or `MX`
+3. The number of SPF lookups or MX records
+4. The domain
+5. Details, if there are any
+
+For MX, every mail server needs an IP address. A domain that doesn't take mail should say so with a null record (a single `.` as the mail server), so `NULL RECORD` is OK and `NO RECORDS` is an error.
+
+The columns are separated by tabs, so you can pipe the output into other tools.
 
 The exit code is there for scripts:
 
@@ -43,7 +57,8 @@ The exit code is there for scripts:
 
 ## What it doesn't do (yet)
 
-- It only checks SPF. MX records might be next. And other things because it's Christmas.
+- It only checks SPF and MX. Other things might be next because it's Christmas.
+- For MX, it only looks up the mail servers. It doesn't connect to them.
 - An `include:` with a macro in it (like `%{i}`) counts as one lookup, but isn't followed. The real answer depends on who is sending the mail.
 - SPF has a few other limits, like the one on lookups that find nothing. Those aren't checked.
 

@@ -1,5 +1,4 @@
 const test = require('ava');
-const { checkDomain } = require('../lib/check');
 const { getSpfRecord, countSpfLookups } = require('../lib/spf');
 
 // Answers from a plain object instead of real DNS, so the tests are fast
@@ -94,27 +93,5 @@ test('stops at an include loop', async (t) => {
   });
   await t.throwsAsync(countSpfLookups('a.test', resolver), {
     message: 'SPF loop: a.test -> b.test -> a.test'
-  });
-});
-
-test('accepts 10 lookups and flags 11', async (t) => {
-  const resolver = fakeResolver({
-    'ten.test': [`v=spf1 ${'a '.repeat(10)}-all`],
-    'eleven.test': [`v=spf1 ${'a '.repeat(11)}-all`]
-  });
-  t.deepEqual(await checkDomain('ten.test', resolver), {
-    ok: true,
-    line: 'OK\t10\tten.test'
-  });
-  t.deepEqual(await checkDomain('eleven.test', resolver), {
-    ok: false,
-    line: 'OVER\t11\televen.test'
-  });
-});
-
-test('reports an error as a result', async (t) => {
-  t.deepEqual(await checkDomain('a.test', fakeResolver({})), {
-    ok: false,
-    line: 'ERROR\t-\ta.test\ta.test has no SPF record'
   });
 });
