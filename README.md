@@ -8,9 +8,11 @@ I'm building this to learn as a hobby dev, so expect small steps.
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 22.19 or newer and [pnpm](https://pnpm.io). In the project folder:
+You need [Node.js](https://nodejs.org) 22.19 or newer and [pnpm](https://pnpm.io). Then:
 
 ```sh
+git clone https://github.com/tobyxnet/domain-sanity.git
+cd domain-sanity
 pnpm install
 ```
 
