@@ -1,27 +1,19 @@
 #!/usr/bin/env node
-const { readFile } = require('node:fs/promises');
 const process = require('node:process');
 const { checkDomain } = require('./lib/check');
-
-// One domain per line; blank lines and lines starting with # are skipped
-function parseDomains(text) {
-  return text
-    .split('\n')
-    .map((line) => line.trim().toLowerCase())
-    .filter((line) => line && !line.startsWith('#'));
-}
+const { readDomains } = require('./lib/input');
 
 async function main() {
-  const file = process.argv[2];
-  if (!file) {
-    console.error('Usage: domain-sanity <file with one domain per line>');
+  const input = process.argv[2];
+  if (!input) {
+    console.error(
+      'Usage: domain-sanity <domain, or file with one domain per line>'
+    );
     process.exitCode = 2;
     return;
   }
 
-  const domains = parseDomains(await readFile(file, 'utf8'));
-
-  for (const domain of domains) {
+  for (const domain of await readDomains(input)) {
     for (const { ok, line } of await checkDomain(domain)) {
       console.log(line);
       if (!ok) {

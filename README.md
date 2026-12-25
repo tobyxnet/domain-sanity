@@ -18,7 +18,13 @@ pnpm install
 
 ## Use
 
-Put your domains in a text file, one per line. Blank lines and lines starting with `#` are skipped. There's an example you can try:
+Check a single domain:
+
+```sh
+./cli.js example.com
+```
+
+Or put your domains in a text file, one per line. Blank lines and lines starting with `#` are skipped. There's an example you can try:
 
 ```sh
 ./cli.js domains.example.txt
@@ -55,7 +61,7 @@ The exit code is there for scripts:
 | ---- | ------- |
 | 0 | All good |
 | 1 | At least one domain has a problem, or the file couldn't be read |
-| 2 | You forgot the file |
+| 2 | You forgot the domain or file |
 
 ## What it doesn't do (yet)
 
@@ -63,7 +69,6 @@ The exit code is there for scripts:
 - For MX, it only looks up the mail servers. It doesn't connect to them.
 - An `include:` with a macro in it (like `%{i}`) counts as one lookup, but isn't followed. The real answer depends on who is sending the mail.
 - SPF has a few other limits, like the one on lookups that find nothing. Those aren't checked.
-- Checking single domains without needing a file.
 
 ## Development
 
