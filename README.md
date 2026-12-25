@@ -1,5 +1,8 @@
 # domain-sanity
 
+[![CI](https://github.com/tobyxnet/domain-sanity/actions/workflows/ci.yml/badge.svg)](https://github.com/tobyxnet/domain-sanity/actions/workflows
+  /ci.yml)
+
 A small command line tool that reads a list of domains, counts the SPF lookups of each and checks their MX and DMARC records.
 
 Why would you want that? SPF only allows 10 DNS lookups per check. Anything above makes SPF fail. Every mail service you add with an `include:` brings its own lookups along, but you have to traverse the lookups to count.
