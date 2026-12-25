@@ -1,0 +1,7 @@
+# One domain per line. Blank lines and lines starting with # are skipped.
+example.com
+gmail.com
+github.com
+
+# This one doesn't exist, to show what an error looks like
+does-not-exist-x7q2.com
