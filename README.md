@@ -55,7 +55,7 @@ You get one line per check, with these columns:
 4. The domain
 5. Details, if there are any
 
-When a domain is `OVER`, the details show what each part of the SPF record costs, most expensive first. An `include:` costs one lookup plus everything inside it:
+When a domain is `OVER`, the details show what each part of the SPF record costs, most expensive first. An `include:` costs one lookup plus everything inside it. After 50 lookups the tool stops counting and shows `>50`.
 
 ```
 OVER	SPF	13	a.example	include:big.example 9, include:small.example 3, mx 1

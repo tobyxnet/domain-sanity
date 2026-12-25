@@ -57,6 +57,34 @@ test('SPF: shows the most expensive terms first when over', async (t) => {
   });
 });
 
+// Every record includes two new ones, without end and without a loop
+function endlessResolver(mx = {}) {
+  const resolver = fakeResolver({ mx });
+  resolver.queries = 0;
+  resolver.resolveTxt = async (name) => {
+    resolver.queries += 1;
+    return [[`v=spf1 include:a.${name} include:b.${name} -all`]];
+  };
+
+  return resolver;
+}
+
+test('SPF: stops counting when the includes never end', async (t) => {
+  const line = 'OVER\tSPF\t>50\ta.test\tstopped counting';
+
+  const resolver = endlessResolver();
+  const [spf] = await checkDomain('a.test', resolver);
+  t.deepEqual(spf, { status: 'OVER', line });
+  // 51 for SPF, and a few for DMARC
+  t.true(resolver.queries < 60);
+
+  const [withNullMx] = await checkDomain(
+    'a.test',
+    endlessResolver({ 'a.test': [server('.', 0)] })
+  );
+  t.deepEqual(withNullMx, { status: 'OVER', line });
+});
+
 test('SPF: reports a missing record', async (t) => {
   t.deepEqual(await check('SPF', {}), {
     status: 'ERROR',
