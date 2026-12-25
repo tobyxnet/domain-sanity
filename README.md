@@ -23,13 +23,13 @@ Put your domains in a text file, one per line. Blank lines and lines starting wi
 ```
 
 ```
-example.com	0	ok
-gmail.com	1	ok
-github.com	10	ok
-does-not-exist-x7q2.com	-	error: does-not-exist-x7q2.com has no SPF record
+OK	0	example.com
+OK	1	gmail.com
+OK	10	github.com
+ERROR	-	does-not-exist-x7q2.com	does-not-exist-x7q2.com has no SPF record
 ```
 
-You get the domain, the number of lookups, and `ok`, `TOO MANY` or an error. The columns are separated by tabs, so you can pipe the output into other tools.
+You get `OK`, `OVER` or `ERROR`, then the number of lookups and the domain. Errors also say what went wrong. The columns are separated by tabs, so you can pipe the output into other tools.
 
 The exit code is there for scripts:
 

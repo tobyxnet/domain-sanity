@@ -104,17 +104,17 @@ test('accepts 10 lookups and flags 11', async (t) => {
   });
   t.deepEqual(await checkDomain('ten.test', resolver), {
     ok: true,
-    line: 'ten.test\t10\tok'
+    line: 'OK\t10\tten.test'
   });
   t.deepEqual(await checkDomain('eleven.test', resolver), {
     ok: false,
-    line: 'eleven.test\t11\tTOO MANY'
+    line: 'OVER\t11\televen.test'
   });
 });
 
 test('reports an error as a result', async (t) => {
   t.deepEqual(await checkDomain('a.test', fakeResolver({})), {
     ok: false,
-    line: 'a.test\t-\terror: a.test has no SPF record'
+    line: 'ERROR\t-\ta.test\ta.test has no SPF record'
   });
 });
