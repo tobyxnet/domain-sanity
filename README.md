@@ -53,6 +53,12 @@ You get one line per check, with these columns:
 4. The domain
 5. Details, if there are any
 
+When a domain is `OVER`, the details show what each part of the SPF record costs, most expensive first. An `include:` costs one lookup plus everything inside it:
+
+```
+OVER	SPF	13	a.example	include:big.example 9, include:small.example 3, mx 1
+```
+
 For MX, every mail server needs an IP address. A domain that doesn't take mail should say so with a null record (a single `.` as the mail server), so `NULL RECORD` is OK and `NO RECORDS` is an error.
 
 MX and SPF are intertwined: a domain with a null record can't get bounces or replies, so it shouldn't send mail either. Its SPF record has to be exactly `v=spf1 -all`, anything else is an error. If your domain only sends mail, give it a real MX record that accepts bounces.

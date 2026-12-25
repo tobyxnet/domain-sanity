@@ -1,5 +1,9 @@
 const test = require('ava');
-const { getSpfRecord, countSpfLookups } = require('../lib/spf');
+const { getSpfRecord, getSpfCosts, sumLookups } = require('../lib/spf');
+
+async function countSpfLookups(domain, resolver) {
+  return sumLookups(await getSpfCosts(domain, resolver));
+}
 
 // Answers from a plain object instead of real DNS, so the tests are fast
 // and don't break when someone changes their records
@@ -94,4 +98,16 @@ test('stops at an include loop', async (t) => {
   await t.throwsAsync(countSpfLookups('a.test', resolver), {
     message: 'SPF loop: a.test -> b.test -> a.test'
   });
+});
+
+test('shows what each term costs, nested lookups included', async (t) => {
+  const resolver = fakeResolver({
+    'a.test': ['v=spf1 ?mx include:B.test ip4:192.0.2.1 ~all'],
+    'b.test': ['v=spf1 include:c.test a -all'],
+    'c.test': ['v=spf1 mx -all']
+  });
+  t.deepEqual(await getSpfCosts('a.test', resolver), [
+    { term: 'mx', lookups: 1 },
+    { term: 'include:b.test', lookups: 4 }
+  ]);
 });

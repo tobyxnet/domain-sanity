@@ -39,7 +39,21 @@ test('SPF: accepts 10 lookups and flags 11', async (t) => {
   });
   t.deepEqual(await check('SPF', spf(11)), {
     ok: false,
-    line: 'OVER\tSPF\t11\ta.test'
+    line: `OVER\tSPF\t11\ta.test\t${'a 1, '.repeat(10)}a 1`
+  });
+});
+
+test('SPF: shows the most expensive terms first when over', async (t) => {
+  const zones = {
+    txt: {
+      'a.test': [['v=spf1 mx include:small.test include:big.test -all']],
+      'small.test': [['v=spf1 a a -all']],
+      'big.test': [[`v=spf1 ${'a '.repeat(8)}-all`]]
+    }
+  };
+  t.deepEqual(await check('SPF', zones), {
+    ok: false,
+    line: 'OVER\tSPF\t13\ta.test\tinclude:big.test 9, include:small.test 3, mx 1'
   });
 });
 
