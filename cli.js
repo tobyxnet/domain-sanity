@@ -29,14 +29,14 @@ async function main() {
       if (tooMany) {
         process.exitCode = 1;
       }
-    } catch (error) {
-      console.log(`${domain}\t-\terror: ${error.message}`);
+    } catch (err) {
+      console.log(`${domain}\t-\terror: ${err.message}`);
       process.exitCode = 1;
     }
   }
 }
 
-main().catch((error) => {
-  console.error(error.message);
+main().catch((err) => {
+  console.error(err.message);
   process.exitCode = 1;
 });
