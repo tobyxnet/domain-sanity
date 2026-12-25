@@ -57,3 +57,7 @@ The tests use made-up DNS records, so they work offline.
 ## Thanks
 
 DNS lookups are done by [tangerine](https://github.com/forwardemail/tangerine) by Forward Email, over HTTPS.
+
+## License
+
+[MIT](LICENSE)
