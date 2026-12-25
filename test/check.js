@@ -138,3 +138,26 @@ test('MX: rejects a domain without records', async (t) => {
     line: 'ERROR\tMX\t0\ta.test\tNO RECORDS'
   });
 });
+
+test('DMARC: accepts reject and shows the policy', async (t) => {
+  const zones = { txt: { '_dmarc.a.test': [['v=DMARC1; p=reject']] } };
+  t.deepEqual(await check('DMARC', zones), {
+    ok: true,
+    line: 'OK\tDMARC\t1\ta.test\tpolicy is reject'
+  });
+});
+
+test('DMARC: accepts none with a recommendation', async (t) => {
+  const zones = { txt: { '_dmarc.a.test': [['v=DMARC1; p=none']] } };
+  t.deepEqual(await check('DMARC', zones), {
+    ok: true,
+    line: 'OK\tDMARC\t1\ta.test\tpolicy is none, change to quarantine or reject in due time'
+  });
+});
+
+test('DMARC: rejects a missing record', async (t) => {
+  t.deepEqual(await check('DMARC', {}), {
+    ok: false,
+    line: 'ERROR\tDMARC\t0\ta.test\tNO RECORDS'
+  });
+});

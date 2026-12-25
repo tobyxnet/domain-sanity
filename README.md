@@ -1,6 +1,6 @@
 # domain-sanity
 
-A small command line tool that reads a list of domains, counts the SPF lookups of each and checks their MX records.
+A small command line tool that reads a list of domains, counts the SPF lookups of each and checks their MX and DMARC records.
 
 Why would you want that? SPF only allows 10 DNS lookups per check. Anything above makes SPF fail. Every mail service you add with an `include:` brings its own lookups along, but you have to traverse the lookups to count.
 
@@ -33,25 +33,33 @@ Or put your domains in a text file, one per line. Blank lines and lines starting
 ```
 OK	SPF	0	example.com
 OK	MX	1	example.com	NULL RECORD
+OK	DMARC	1	example.com	policy is reject
 OK	SPF	1	gmail.com
 OK	MX	5	gmail.com
+OK	DMARC	1	gmail.com	policy is none, change to quarantine or reject in due time
 OK	SPF	10	github.com
 OK	MX	1	github.com
+OK	DMARC	1	github.com	policy is quarantine
 ERROR	SPF	-	does-not-exist-x7q2.com	does-not-exist-x7q2.com has no SPF record
 ERROR	MX	0	does-not-exist-x7q2.com	NO RECORDS
+ERROR	DMARC	0	does-not-exist-x7q2.com	NO RECORDS
 ```
 
 You get one line per check, with these columns:
 
 1. `OK`, `OVER` (too many SPF lookups) or `ERROR`
-2. The check, `SPF` or `MX`
-3. The number of SPF lookups or MX records
+2. The check: `SPF`, `MX` or `DMARC`
+3. The number of SPF lookups, or of MX or DMARC records
 4. The domain
 5. Details, if there are any
 
 For MX, every mail server needs an IP address. A domain that doesn't take mail should say so with a null record (a single `.` as the mail server), so `NULL RECORD` is OK and `NO RECORDS` is an error.
 
 MX and SPF are intertwined: a domain with a null record can't get bounces or replies, so it shouldn't send mail either. Its SPF record has to be exactly `v=spf1 -all`, anything else is an error. If your domain only sends mail, give it a real MX record that accepts bounces.
+
+Some mail senders, like Stripe or Forward Email, use a bounce subdomain of yours as the return path (something like `bounce.example.com`). This is a technically advanced setup, because bounces lead somewhere sensible, however SPF checks the return path, not the From address people see, so mail sent that way is checked against the SPF record of the subdomain, not the one of your main domain. That's why a missing `include:` isn't reported as a problem. Some senders want one on your main domain anyway, so follow their setup instructions. The tool can't guess the subdomain, so add it to your list if you want it checked. If you don't know what I'm talking about, I currently don't have a way of explaining it better.
+
+For DMARC, there has to be a policy. `none` is merely OK for a start in 2026, but that's only monitoring and offers no spoof protection whatsoever, so you get a recommendation to change it to `quarantine` or `reject` in due time. Subdomains without their own record inherit the policy of their parent domain.
 
 The columns are separated by tabs, so you can pipe the output into other tools.
 
@@ -65,7 +73,8 @@ The exit code is there for scripts:
 
 ## What it doesn't do (yet)
 
-- It only checks SPF and MX. Other things might be next because it's Christmas, like DMARC :D
+- It only checks SPF, MX and DMARC. Other things might be next because it's Christmas.
+- For DMARC, it only looks at the policy, not at the reporting addresses or other settings.
 - For MX, it only looks up the mail servers. It doesn't connect to them.
 - An `include:` with a macro in it (like `%{i}`) counts as one lookup, but isn't followed. The real answer depends on who is sending the mail.
 - SPF has a few other limits, like the one on lookups that find nothing. Those aren't checked.
