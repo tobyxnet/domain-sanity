@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const { readFile } = require('node:fs/promises');
 const process = require('node:process');
-const { MAX_LOOKUPS, countSpfLookups } = require('./lib/spf');
+const { checkDomain } = require('./lib/check');
 
 // One domain per line; blank lines and lines starting with # are skipped
 function parseDomains(text) {
@@ -22,15 +22,9 @@ async function main() {
   const domains = parseDomains(await readFile(file, 'utf8'));
 
   for (const domain of domains) {
-    try {
-      const count = await countSpfLookups(domain);
-      const tooMany = count > MAX_LOOKUPS;
-      console.log(`${domain}\t${count}\t${tooMany ? 'TOO MANY' : 'ok'}`);
-      if (tooMany) {
-        process.exitCode = 1;
-      }
-    } catch (err) {
-      console.log(`${domain}\t-\terror: ${err.message}`);
+    const { ok, line } = await checkDomain(domain);
+    console.log(line);
+    if (!ok) {
       process.exitCode = 1;
     }
   }
