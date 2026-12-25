@@ -50,6 +50,47 @@ test('SPF: reports a missing record', async (t) => {
   });
 });
 
+const conflict = 'NULL RECORD but SPF is not exactly v=spf1 -all';
+const nullMx = { 'a.test': [server('.', 0)] };
+
+test('SPF: accepts exactly -all with a null MX record', async (t) => {
+  const zones = { mx: nullMx, txt: { 'a.test': [['v=spf1 -all']] } };
+  t.deepEqual(await check('SPF', zones), {
+    ok: true,
+    line: 'OK\tSPF\t0\ta.test'
+  });
+});
+
+test('SPF: rejects anything else with a null MX record', async (t) => {
+  const line = async (record) => {
+    const zones = { mx: nullMx, txt: { 'a.test': [[record]] } };
+    const result = await check('SPF', zones);
+    t.false(result.ok);
+    return result.line;
+  };
+
+  t.is(await line('v=spf1 ~all'), `ERROR\tSPF\t0\ta.test\t${conflict}`);
+  t.is(await line('v=spf1 a -all'), `ERROR\tSPF\t1\ta.test\t${conflict}`);
+});
+
+test('SPF: rejects a missing record with a null MX record', async (t) => {
+  t.deepEqual(await check('SPF', { mx: nullMx }), {
+    ok: false,
+    line: `ERROR\tSPF\t-\ta.test\t${conflict}`
+  });
+});
+
+test('SPF: accepts -all with real mail servers', async (t) => {
+  const zones = {
+    mx: { 'a.test': [server('good.test')] },
+    txt: { 'a.test': [['v=spf1 -all']] }
+  };
+  t.deepEqual(await check('SPF', zones), {
+    ok: true,
+    line: 'OK\tSPF\t0\ta.test'
+  });
+});
+
 test('MX: accepts servers with an IPv4 or IPv6 address', async (t) => {
   const zones = {
     mx: { 'a.test': [server('four.test'), server('six.test')] },
