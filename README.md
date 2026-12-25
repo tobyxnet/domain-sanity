@@ -1,7 +1,6 @@
 # domain-sanity
 
-[![CI](https://github.com/tobyxnet/domain-sanity/actions/workflows/ci.yml/badge.svg)](https://github.com/tobyxnet/domain-sanity/actions/workflows
-  /ci.yml)
+[![CI](https://github.com/tobyxnet/domain-sanity/actions/workflows/ci.yml/badge.svg)](https://github.com/tobyxnet/domain-sanity/actions/workflows/ci.yml)
 
 A small command line tool that reads a list of domains, counts the SPF lookups of each and checks their MX and DMARC records.
 
