@@ -1,6 +1,6 @@
 {
   "name": "domain-sanity",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Sanity checks for mail-related DNS records of domains",
   "license": "MIT",
