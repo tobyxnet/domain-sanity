@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const process = require('node:process');
-const { checkDomain } = require('./lib/check');
+const { checkDomain, getExitCode } = require('./lib/check');
 const { readDomains } = require('./lib/input');
 
 async function main() {
@@ -13,14 +13,15 @@ async function main() {
     return;
   }
 
+  const statuses = new Set();
   for (const domain of await readDomains(input)) {
-    for (const { ok, line } of await checkDomain(domain)) {
+    for (const { status, line } of await checkDomain(domain)) {
       console.log(line);
-      if (!ok) {
-        process.exitCode = 1;
-      }
+      statuses.add(status);
     }
   }
+
+  process.exitCode = getExitCode(statuses);
 }
 
 main().catch((err) => {

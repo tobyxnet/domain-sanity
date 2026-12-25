@@ -47,7 +47,7 @@ ERROR	DMARC	0	does-not-exist-x7q2.com	NO RECORDS
 
 You get one line per check, with these columns:
 
-1. `OK`, `OVER` (too many SPF lookups) or `ERROR`
+1. `OK`, `OVER` (too many SPF lookups), `ERROR` or `UNKNOWN` (the DNS lookup failed, so try again)
 2. The check: `SPF`, `MX` or `DMARC`
 3. The number of SPF lookups, or of MX or DMARC records
 4. The domain
@@ -76,6 +76,7 @@ The exit code is there for scripts:
 | 0 | All good |
 | 1 | At least one domain has a problem, or the file couldn't be read |
 | 2 | You forgot the domain or file |
+| 3 | No problems found, but some DNS lookups failed |
 
 ## What it doesn't do (yet)
 

@@ -1,5 +1,5 @@
 const test = require('ava');
-const { checkDomain } = require('../lib/check');
+const { checkDomain, getExitCode } = require('../lib/check');
 
 // Answers from plain objects instead of real DNS. A name that's missing
 // behaves like a domain that doesn't exist.
@@ -34,11 +34,11 @@ test('SPF: accepts 10 lookups and flags 11', async (t) => {
     txt: { 'a.test': [[`v=spf1 ${'a '.repeat(count)}-all`]] }
   });
   t.deepEqual(await check('SPF', spf(10)), {
-    ok: true,
+    status: 'OK',
     line: 'OK\tSPF\t10\ta.test'
   });
   t.deepEqual(await check('SPF', spf(11)), {
-    ok: false,
+    status: 'OVER',
     line: `OVER\tSPF\t11\ta.test\t${'a 1, '.repeat(10)}a 1`
   });
 });
@@ -52,14 +52,14 @@ test('SPF: shows the most expensive terms first when over', async (t) => {
     }
   };
   t.deepEqual(await check('SPF', zones), {
-    ok: false,
+    status: 'OVER',
     line: 'OVER\tSPF\t13\ta.test\tinclude:big.test 9, include:small.test 3, mx 1'
   });
 });
 
 test('SPF: reports a missing record', async (t) => {
   t.deepEqual(await check('SPF', {}), {
-    ok: false,
+    status: 'ERROR',
     line: 'ERROR\tSPF\t-\ta.test\ta.test has no SPF record'
   });
 });
@@ -70,7 +70,7 @@ const nullMx = { 'a.test': [server('.', 0)] };
 test('SPF: accepts exactly -all with a null MX record', async (t) => {
   const zones = { mx: nullMx, txt: { 'a.test': [['v=spf1 -all']] } };
   t.deepEqual(await check('SPF', zones), {
-    ok: true,
+    status: 'OK',
     line: 'OK\tSPF\t0\ta.test'
   });
 });
@@ -79,7 +79,7 @@ test('SPF: rejects anything else with a null MX record', async (t) => {
   const line = async (record) => {
     const zones = { mx: nullMx, txt: { 'a.test': [[record]] } };
     const result = await check('SPF', zones);
-    t.false(result.ok);
+    t.is(result.status, 'ERROR');
     return result.line;
   };
 
@@ -89,7 +89,7 @@ test('SPF: rejects anything else with a null MX record', async (t) => {
 
 test('SPF: rejects a missing record with a null MX record', async (t) => {
   t.deepEqual(await check('SPF', { mx: nullMx }), {
-    ok: false,
+    status: 'ERROR',
     line: `ERROR\tSPF\t-\ta.test\t${conflict}`
   });
 });
@@ -100,7 +100,7 @@ test('SPF: accepts -all with real mail servers', async (t) => {
     txt: { 'a.test': [['v=spf1 -all']] }
   };
   t.deepEqual(await check('SPF', zones), {
-    ok: true,
+    status: 'OK',
     line: 'OK\tSPF\t0\ta.test'
   });
 });
@@ -112,7 +112,7 @@ test('MX: accepts servers with an IPv4 or IPv6 address', async (t) => {
     aaaa: { 'six.test': ['2001:db8::1'] }
   };
   t.deepEqual(await check('MX', zones), {
-    ok: true,
+    status: 'OK',
     line: 'OK\tMX\t2\ta.test'
   });
 });
@@ -123,14 +123,14 @@ test('MX: names the servers without an address', async (t) => {
     a: { 'good.test': ['192.0.2.1'] }
   };
   t.deepEqual(await check('MX', zones), {
-    ok: false,
+    status: 'ERROR',
     line: 'ERROR\tMX\t2\ta.test\tno address: gone.test'
   });
 });
 
 test('MX: accepts a null record', async (t) => {
   t.deepEqual(await check('MX', { mx: { 'a.test': [server('.', 0)] } }), {
-    ok: true,
+    status: 'OK',
     line: 'OK\tMX\t1\ta.test\tNULL RECORD'
   });
 });
@@ -141,14 +141,14 @@ test('MX: rejects a null record next to a real one', async (t) => {
     a: { 'good.test': ['192.0.2.1'] }
   };
   t.deepEqual(await check('MX', zones), {
-    ok: false,
+    status: 'ERROR',
     line: 'ERROR\tMX\t2\ta.test\tNULL RECORD next to others'
   });
 });
 
 test('MX: rejects a domain without records', async (t) => {
   t.deepEqual(await check('MX', {}), {
-    ok: false,
+    status: 'ERROR',
     line: 'ERROR\tMX\t0\ta.test\tNO RECORDS'
   });
 });
@@ -156,7 +156,7 @@ test('MX: rejects a domain without records', async (t) => {
 test('DMARC: accepts reject and shows the policy', async (t) => {
   const zones = { txt: { '_dmarc.a.test': [['v=DMARC1; p=reject']] } };
   t.deepEqual(await check('DMARC', zones), {
-    ok: true,
+    status: 'OK',
     line: 'OK\tDMARC\t1\ta.test\tpolicy is reject'
   });
 });
@@ -164,14 +164,49 @@ test('DMARC: accepts reject and shows the policy', async (t) => {
 test('DMARC: accepts none with a recommendation', async (t) => {
   const zones = { txt: { '_dmarc.a.test': [['v=DMARC1; p=none']] } };
   t.deepEqual(await check('DMARC', zones), {
-    ok: true,
+    status: 'OK',
     line: 'OK\tDMARC\t1\ta.test\tpolicy is none, change to quarantine or reject in due time'
   });
 });
 
 test('DMARC: rejects a missing record', async (t) => {
   t.deepEqual(await check('DMARC', {}), {
-    ok: false,
+    status: 'ERROR',
     line: 'ERROR\tDMARC\t0\ta.test\tNO RECORDS'
   });
+});
+
+function brokenResolver(code) {
+  const fail = async () => {
+    const err = new Error(`query ${code}`);
+    err.code = code;
+    throw err;
+  };
+
+  return { resolveTxt: fail, resolveMx: fail, resolve4: fail, resolve6: fail };
+}
+
+test('a failed DNS lookup is UNKNOWN, not an ERROR', async (t) => {
+  for (const code of ['ETIMEOUT', 'ESERVFAIL']) {
+    const results = await checkDomain('a.test', brokenResolver(code));
+    t.deepEqual(
+      results.map((result) => result.line),
+      ['SPF', 'MX', 'DMARC'].map(
+        (name) => `UNKNOWN\t${name}\t-\ta.test\tquery ${code}`
+      )
+    );
+  }
+});
+
+test('an invalid name is an ERROR', async (t) => {
+  const results = await checkDomain('a..test', brokenResolver('EBADNAME'));
+  t.true(results.every((result) => result.status === 'ERROR'));
+});
+
+test('the exit code puts real problems first', (t) => {
+  t.is(getExitCode(new Set(['OK'])), 0);
+  t.is(getExitCode(new Set(['OK', 'ERROR'])), 1);
+  t.is(getExitCode(new Set(['OK', 'OVER'])), 1);
+  t.is(getExitCode(new Set(['OK', 'UNKNOWN'])), 3);
+  t.is(getExitCode(new Set(['UNKNOWN', 'ERROR'])), 1);
 });
