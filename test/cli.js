@@ -10,7 +10,7 @@ const cli = path.join(__dirname, '..', 'cli.js');
 function run(...args) {
   return new Promise((resolve) => {
     execFile(process.execPath, [cli, ...args], (err, stdout, stderr) => {
-      resolve({ code: err ? err.code : 0, stderr });
+      resolve({ code: err ? err.code : 0, stdout, stderr });
     });
   });
 }
@@ -27,4 +27,13 @@ test('reads every input, not only the first', async (t) => {
   const { code, stderr } = await run(devNull, './nope.txt');
   t.is(code, 1);
   t.regex(stderr, /nope\.txt/);
+});
+
+// I decided to also output JSON, because not doing it before was not really smart.
+// This checks that a JSON output is present. With no domains, it still has to be
+// valid JSON!
+test('prints a JSON list with --json', async (t) => {
+  const { code, stdout } = await run('--json', devNull);
+  t.is(code, 0);
+  t.is(stdout, '[]\n');
 });

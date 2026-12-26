@@ -88,6 +88,12 @@ The exit code is there for scripts:
 | 2 | You forgot the domain or file |
 | 3 | No problems found, but some DNS lookups failed |
 
+For other programs, `--json` prints the results as a JSON list instead:
+
+```sh
+./cli.js --json example.com
+```
+
 ## What it doesn't do (yet)
 
 - It only checks SPF, MX and DMARC. Other things might be next because it's Christmas.

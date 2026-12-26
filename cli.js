@@ -7,10 +7,12 @@ const resolver = require('./lib/resolver');
 
 async function main() {
   // The first two entries are node itself and this file
-  const inputs = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const json = args.includes('--json');
+  const inputs = args.filter((arg) => arg !== '--json');
   if (inputs.length === 0) {
     console.error(
-      'Usage: domain-sanity <domain, or file with one domain per line> [more...]'
+      'Usage: domain-sanity [--json] <domain, or file with one domain per line> [more...]'
     );
     process.exitCode = 2;
     return;
@@ -22,12 +24,22 @@ async function main() {
     domains.push(...(await readDomains(input)));
   }
 
+  const results = [];
+
   const statuses = new Set();
   for (const domain of domains) {
     for (const result of await checkDomain(domain, resolver)) {
-      console.log(formatLine(result));
+      results.push(result);
+      if (!json) {
+        console.log(formatLine(result));
+      }
+
       statuses.add(result.status);
     }
+  }
+
+  if (json) {
+    console.log(JSON.stringify(results, null, 2));
   }
 
   process.exitCode = getExitCode(statuses);
