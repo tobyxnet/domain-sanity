@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const process = require('node:process');
 const { checkDomain, getExitCode } = require('./lib/check');
+const { formatLine } = require('./lib/format');
 const { readDomains } = require('./lib/input');
 const resolver = require('./lib/resolver');
 
@@ -23,9 +24,9 @@ async function main() {
 
   const statuses = new Set();
   for (const domain of domains) {
-    for (const { status, line } of await checkDomain(domain, resolver)) {
-      console.log(line);
-      statuses.add(status);
+    for (const result of await checkDomain(domain, resolver)) {
+      console.log(formatLine(result));
+      statuses.add(result.status);
     }
   }
 
