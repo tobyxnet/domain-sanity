@@ -170,6 +170,34 @@ test('SPF: rejects +all in an included record', async (t) => {
   });
 });
 
+test('SPF: rejects a term that matches every address', async (t) => {
+  for (const term of [
+    'ip4:0.0.0.0/0',
+    'ip6:::/0',
+    'a/0',
+    'mx//0',
+    'a:b.test/0//64'
+  ]) {
+    const zones = { txt: { 'a.test': [[`v=spf1 ${term} -all`]] } };
+    t.deepEqual(await check('SPF', zones), {
+      status: 'ERROR',
+      count: null,
+      details: `${term} lets anyone send as a.test`
+    });
+  }
+});
+
+test('SPF: accepts such a term if it lets nobody in', async (t) => {
+  // The first one rejects, and the second one is never used
+  for (const record of [
+    'v=spf1 -ip4:0.0.0.0/0 -all',
+    'v=spf1 -all ip4:0.0.0.0/0'
+  ]) {
+    const zones = { txt: { 'a.test': [[record]] } };
+    t.deepEqual(await check('SPF', zones), { status: 'OK', count: 0 });
+  }
+});
+
 test('SPF: rejects an unknown mechanism', async (t) => {
   const zones = { txt: { 'a.test': [['v=spf1 includ:b.test -all']] } };
   t.deepEqual(await check('SPF', zones), {
@@ -185,6 +213,13 @@ test('SPF: ignores an unknown modifier', async (t) => {
     status: 'OK',
     count: 0
   });
+});
+
+test('SPF: ignores modifiers that are named like a mechanism', async (t) => {
+  for (const term of ['include=b.test', 'a=b.test', 'all=b.test']) {
+    const zones = { txt: { 'a.test': [[`v=spf1 ${term} -all`]] } };
+    t.deepEqual(await check('SPF', zones), { status: 'OK', count: 0 });
+  }
 });
 
 const neutral =

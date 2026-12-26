@@ -67,7 +67,7 @@ When a domain is `OVER`, the details show what each part of the SPF record costs
 OVER	SPF	13	a.example	include:big.example 9, include:small.example 3, mx 1
 ```
 
-An SPF record with `+all` (or just `all`) lets anyone send as your domain, so that's an error. So is a misspelled term like `includ:` or an invalid value like `ip4:1.2.3`, because it makes the whole record invalid. With `?all`, or neither an `all` nor a `redirect=`, the record has no opinion on senders it doesn't list. That's OK, but you get a recommendation to change it to `~all` or `-all`.
+An SPF record with `+all` (or just `all`) lets anyone send as your domain, so that's an error. The same goes for terms that match every address, like `ip4:0.0.0.0/0`. A misspelled term like `includ:` or an invalid value like `ip4:1.2.3` is an error too, because it makes the whole record invalid. With `?all`, or neither an `all` nor a `redirect=`, the record has no opinion on senders it doesn't list. That's OK, but you get a recommendation to change it to `~all` or `-all`.
 
 For MX, every mail server needs an IP address. A domain that doesn't take mail should say so with a null record (a single `.` as the mail server), so `NULL RECORD` is OK and `NO RECORDS` is an error.
 
