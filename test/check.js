@@ -137,6 +137,46 @@ test('SPF: ignores an unknown modifier', async (t) => {
   });
 });
 
+const neutral =
+  'a.test has no opinion on other senders, change to ~all or -all in due time';
+
+test('SPF: accepts ?all or no all with a recommendation', async (t) => {
+  for (const record of ['v=spf1 mx ?all', 'v=spf1 mx']) {
+    const zones = { txt: { 'a.test': [[record]] } };
+    t.deepEqual(await check('SPF', zones), {
+      status: 'OK',
+      line: `OK\tSPF\t1\ta.test\t${neutral}`
+    });
+  }
+});
+
+test('SPF: a redirect leaves the opinion to the other record', async (t) => {
+  const zones = (record) => ({
+    txt: { 'a.test': [['v=spf1 redirect=b.test']], 'b.test': [[record]] }
+  });
+  t.deepEqual(await check('SPF', zones('v=spf1 ~all')), {
+    status: 'OK',
+    line: 'OK\tSPF\t1\ta.test'
+  });
+  t.deepEqual(await check('SPF', zones('v=spf1 ?all')), {
+    status: 'OK',
+    line: `OK\tSPF\t1\ta.test\t${neutral.replace('a.test', 'b.test')}`
+  });
+});
+
+test('SPF: an included ?all needs no recommendation', async (t) => {
+  const zones = {
+    txt: {
+      'a.test': [['v=spf1 include:b.test -all']],
+      'b.test': [['v=spf1 ?all']]
+    }
+  };
+  t.deepEqual(await check('SPF', zones), {
+    status: 'OK',
+    line: 'OK\tSPF\t1\ta.test'
+  });
+});
+
 const conflict = 'NULL RECORD but SPF is not exactly v=spf1 -all';
 const nullMx = { 'a.test': [server('.', 0)] };
 
