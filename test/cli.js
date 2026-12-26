@@ -1,4 +1,5 @@
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
+const { once } = require('node:events');
 const { devNull } = require('node:os');
 const path = require('node:path');
 const process = require('node:process');
@@ -36,4 +37,18 @@ test('prints a JSON list with --json', async (t) => {
   const { code, stdout } = await run('--json', devNull);
   t.is(code, 0);
   t.is(stdout, '[]\n');
+});
+
+// Like "domain-sanity ... | head -3", where head stops reading early
+test('stops quietly when nobody reads the output anymore', async (t) => {
+  const child = spawn(process.execPath, [cli, '--json', devNull]);
+  child.stdout.destroy();
+  let stderr = '';
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
+
+  const [code] = await once(child, 'close');
+  t.is(stderr, '');
+  t.is(code, 141);
 });

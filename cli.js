@@ -5,6 +5,16 @@ const { formatLine } = require('./lib/format');
 const { readDomains } = require('./lib/input');
 const resolver = require('./lib/resolver');
 
+// In "domain-sanity ... | head -3", head stops reading after 3 lines. That's not
+// a problem, so stop quietly. 141 is what other commands return in that case.
+process.stdout.on('error', (err) => {
+  if (err.code === 'EPIPE') {
+    process.exit(141);
+  }
+
+  throw err;
+});
+
 async function main() {
   // The first two entries are node itself and this file
   const args = process.argv.slice(2);
