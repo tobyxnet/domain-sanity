@@ -92,6 +92,35 @@ test('SPF: reports a missing record', async (t) => {
   });
 });
 
+test('SPF: rejects +all', async (t) => {
+  const zones = { txt: { 'a.test': [['v=spf1 +all']] } };
+  t.deepEqual(await check('SPF', zones), {
+    status: 'ERROR',
+    line: 'ERROR\tSPF\t-\ta.test\t+all lets anyone send as a.test'
+  });
+});
+
+test('SPF: rejects all without a sign', async (t) => {
+  const zones = { txt: { 'a.test': [['v=spf1 all']] } };
+  t.deepEqual(await check('SPF', zones), {
+    status: 'ERROR',
+    line: 'ERROR\tSPF\t-\ta.test\t+all lets anyone send as a.test'
+  });
+});
+
+test('SPF: rejects +all in an included record', async (t) => {
+  const zones = {
+    txt: {
+      'a.test': [['v=spf1 include:open.test -all']],
+      'open.test': [['v=spf1 +all']]
+    }
+  };
+  t.deepEqual(await check('SPF', zones), {
+    status: 'ERROR',
+    line: 'ERROR\tSPF\t-\ta.test\t+all lets anyone send as open.test'
+  });
+});
+
 const conflict = 'NULL RECORD but SPF is not exactly v=spf1 -all';
 const nullMx = { 'a.test': [server('.', 0)] };
 
