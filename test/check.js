@@ -121,6 +121,22 @@ test('SPF: rejects +all in an included record', async (t) => {
   });
 });
 
+test('SPF: rejects an unknown mechanism', async (t) => {
+  const zones = { txt: { 'a.test': [['v=spf1 includ:b.test -all']] } };
+  t.deepEqual(await check('SPF', zones), {
+    status: 'ERROR',
+    line: 'ERROR\tSPF\t-\ta.test\ta.test contains an invalid SPF term: includ:b.test'
+  });
+});
+
+test('SPF: ignores an unknown modifier', async (t) => {
+  const zones = { txt: { 'a.test': [['v=spf1 foo=bar -all']] } };
+  t.deepEqual(await check('SPF', zones), {
+    status: 'OK',
+    line: 'OK\tSPF\t0\ta.test'
+  });
+});
+
 const conflict = 'NULL RECORD but SPF is not exactly v=spf1 -all';
 const nullMx = { 'a.test': [server('.', 0)] };
 
