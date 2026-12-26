@@ -83,6 +83,26 @@ test('ignores a redirect next to an all', async (t) => {
   t.is(await countSpfLookups('a.test', resolver), 0);
 });
 
+test('does not count terms after an all', async (t) => {
+  const resolver = fakeResolver({
+    'a.test': ['v=spf1 mx -all include:b.test a'],
+    'b.test': ['v=spf1 a -all']
+  });
+  t.is(await countSpfLookups('a.test', resolver), 1);
+});
+
+test('only the first all decides', async (t) => {
+  const resolver = fakeResolver({ 'a.test': ['v=spf1 mx -all +all'] });
+  t.is(await countSpfLookups('a.test', resolver), 1);
+});
+
+test('rejects an invalid term even after an all', async (t) => {
+  const resolver = fakeResolver({ 'a.test': ['v=spf1 -all includ:b.test'] });
+  await t.throwsAsync(countSpfLookups('a.test', resolver), {
+    message: 'a.test contains an invalid SPF term: includ:b.test'
+  });
+});
+
 test('counts an include with a macro without following it', async (t) => {
   const resolver = fakeResolver({
     'a.test': ['v=spf1 include:%{i}.b.test -all']
