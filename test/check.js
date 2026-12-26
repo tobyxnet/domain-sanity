@@ -67,6 +67,7 @@ test('returns one result per check, with its name and the domain', async (t) => 
 
 test('SPF: accepts 10 lookups and flags 11', async (t) => {
   const spf = (count) => ({
+    a: { 'a.test': ['192.0.2.1'] },
     txt: { 'a.test': [[`v=spf1 ${'a '.repeat(count)}-all`]] }
   });
   t.deepEqual(await check('SPF', spf(10)), {
@@ -227,7 +228,10 @@ const neutral =
 
 test('SPF: warns about ?all or no all', async (t) => {
   for (const record of ['v=spf1 mx ?all', 'v=spf1 mx']) {
-    const zones = { txt: { 'a.test': [[record]] } };
+    const zones = {
+      mx: { 'a.test': [server('good.test')] },
+      txt: { 'a.test': [[record]] }
+    };
     t.deepEqual(await check('SPF', zones), {
       status: 'WARN',
       count: 1,
@@ -261,6 +265,87 @@ test('SPF: does not warn about an included ?all', async (t) => {
   t.deepEqual(await check('SPF', zones), {
     status: 'OK',
     count: 1
+  });
+});
+
+// Records whose terms lead to gone1.test, gone2.test and so on, which don't exist
+const gone = (count) =>
+  Array.from({ length: count }, (_, i) => `a:gone${i + 1}.test`);
+
+test('SPF: warns about up to 2 terms that find nothing', async (t) => {
+  for (const [record, terms] of [
+    ['a:gone1.test', 'a:gone1.test'],
+    ['a:gone1.test/24 exists:gone2.test', 'a:gone1.test/24, exists:gone2.test'],
+    ['a mx', 'a, mx']
+  ]) {
+    const zones = { txt: { 'a.test': [[`v=spf1 ${record} -all`]] } };
+    t.deepEqual(await check('SPF', zones), {
+      status: 'WARN',
+      count: record.split(' ').length,
+      details: `finds nothing and should be removed: ${terms}`
+    });
+  }
+});
+
+test('SPF: rejects more than 2 terms that find nothing', async (t) => {
+  const zones = {
+    txt: { 'a.test': [[`v=spf1 ${gone(3).join(' ')} -all`]] }
+  };
+  t.deepEqual(await check('SPF', zones), {
+    status: 'ERROR',
+    count: 3,
+    details: `3 terms find nothing, only 2 are allowed: ${gone(3).join(', ')}`
+  });
+});
+
+test('SPF: names the included record with a term that finds nothing', async (t) => {
+  const zones = {
+    txt: {
+      'a.test': [['v=spf1 include:b.test -all']],
+      'b.test': [['v=spf1 a:gone1.test -all']]
+    }
+  };
+  t.deepEqual(await check('SPF', zones), {
+    status: 'WARN',
+    count: 2,
+    details: 'finds nothing and should be removed: a:gone1.test in b.test'
+  });
+});
+
+test('SPF: does not warn about terms that find something', async (t) => {
+  const zones = {
+    a: { 'four.test': ['192.0.2.1'] },
+    aaaa: { 'six.test': ['2001:db8::1'] },
+    mx: { 'mail.test': [server('four.test')] },
+    txt: {
+      'a.test': [['v=spf1 a:four.test a:six.test mx:mail.test/24 -all']]
+    }
+  };
+  t.deepEqual(await check('SPF', zones), { status: 'OK', count: 3 });
+});
+
+test('SPF: skips terms that are unused or depend on the sender', async (t) => {
+  const zones = {
+    txt: { 'a.test': [['v=spf1 exists:%{i}.b.test ptr -all a:gone1.test']] }
+  };
+  t.deepEqual(await check('SPF', zones), { status: 'OK', count: 2 });
+});
+
+test('SPF: a failed lookup is not the same as finding nothing', async (t) => {
+  const resolver = fakeResolver({
+    txt: { 'a.test': [['v=spf1 a:b.test -all']] }
+  });
+  resolver.resolve4 = brokenResolver('ETIMEOUT').resolve4;
+  const [spf] = await checkDomain('a.test', resolver);
+  t.is(spf.status, 'UNKNOWN');
+});
+
+test('SPF: shows several warnings at once', async (t) => {
+  const zones = { txt: { 'a.test': [['v=spf1 a:gone1.test ?all']] } };
+  t.deepEqual(await check('SPF', zones), {
+    status: 'WARN',
+    count: 1,
+    details: `${neutral}; finds nothing and should be removed: a:gone1.test`
   });
 });
 

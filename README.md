@@ -74,6 +74,8 @@ OVER	SPF	13	a.example	include:big.example 9, include:small.example 3, mx 1
 
 An SPF record with `+all` (or just `all`) lets anyone send as your domain, so that's an error. The same goes for terms that match every address, like `ip4:0.0.0.0/0`. A misspelled term like `includ:` or an invalid value like `ip4:1.2.3` is an error too, because it makes the whole record invalid. With `?all`, or neither an `all` nor a `redirect=`, the record has no opinion on senders it doesn't list. That works, but it hardly protects you, so you get a `WARN` and should change it to `~all` or `-all`.
 
+If a term finds nothing, for example because `a:old.example` doesn't exist anymore, you get a `WARN` and should remove it. If the name can be registered again, someone else could take it and send as your domain. With more than 2 of those, it's an error, because mail servers may then reject the whole record.
+
 For MX, every mail server needs an IP address. A domain that doesn't take mail should say so with a null record (a single `.` as the mail server), so `NULL RECORD` is OK and `NO RECORDS` is an error.
 
 MX and SPF are intertwined: a domain with a null record can't get bounces or replies, so it shouldn't send mail either. Its SPF record has to be exactly `v=spf1 -all`, anything else is an error. If your domain only sends mail, give it a real MX record that accepts bounces.
@@ -105,7 +107,7 @@ domain-sanity --json example.com
 - For DMARC, it only looks at the policy, not at the reporting addresses or other settings.
 - For MX, it only looks up the mail servers. It doesn't connect to them.
 - An `include:` with a macro in it (like `%{i}`) counts as one lookup, but isn't followed. The real answer depends on who is sending the mail.
-- SPF has a few other limits, like the one on lookups that find nothing. Those aren't checked.
+- SPF has a few other limits, like the one on the number of mail servers behind an `mx`. Those aren't checked.
 
 ## Development
 
