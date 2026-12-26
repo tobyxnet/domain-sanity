@@ -72,7 +72,7 @@ When a domain is `OVER`, the details show what each part of the SPF record costs
 OVER	SPF	13	a.example	include:big.example 9, include:small.example 3, mx 1
 ```
 
-An SPF record with `+all` (or just `all`) lets anyone send as your domain, so that's an error. The same goes for terms that match every address, like `ip4:0.0.0.0/0`. A misspelled term like `includ:` or an invalid value like `ip4:1.2.3` is an error too, because it makes the whole record invalid. With `?all`, or neither an `all` nor a `redirect=`, the record has no opinion on senders it doesn't list. That works, but it hardly protects you, so you get a `WARN` and should change it to `~all` or `-all`.
+An SPF record with `+all` (or just `all`) lets anyone send as your domain, so that's an error. The same goes for terms that match every address, like `ip4:0.0.0.0/0`. A misspelled term like `includ:` or an invalid value like `ip4:1.2.3` is an error too, because it makes the whole record invalid. So is a second `redirect=`. With `?all`, or neither an `all` nor a `redirect=`, the record has no opinion on senders it doesn't list. That works, but it hardly protects you, so you get a `WARN` and should change it to `~all` or `-all`.
 
 If a term finds nothing, for example because `a:old.example` doesn't exist anymore, you get a `WARN` and should remove it. If the name can be registered again, someone else could take it and send as your domain. With more than 2 of those, it's an error, because mail servers may then reject the whole record.
 

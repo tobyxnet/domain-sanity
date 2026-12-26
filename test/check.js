@@ -265,6 +265,66 @@ test('SPF: rejects +all in an included record', async (t) => {
   });
 });
 
+test('SPF: accepts +all behind an include that lets nobody in', async (t) => {
+  // The sign decides what happens when the other record says yes. That also
+  // goes for everything the other record includes.
+  for (const sign of ['-', '~', '?']) {
+    for (const [target, count] of [
+      ['open.test', 1],
+      ['nested.test', 2]
+    ]) {
+      const zones = {
+        txt: {
+          'a.test': [[`v=spf1 ${sign}include:${target} -all`]],
+          'nested.test': [['v=spf1 include:open.test -all']],
+          'open.test': [['v=spf1 +all']]
+        }
+      };
+      t.deepEqual(await check('SPF', zones), {
+        status: 'OK',
+        count,
+        findings: []
+      });
+    }
+  }
+});
+
+test('SPF: finds +all behind both kinds of include', async (t) => {
+  const zones = {
+    txt: {
+      'a.test': [['v=spf1 -include:open.test redirect=b.test']],
+      'b.test': [['v=spf1 include:open.test -all']],
+      'open.test': [['v=spf1 +all']]
+    }
+  };
+  const { findings } = await check('SPF', zones);
+  t.deepEqual(findings, [
+    {
+      code: 'SPF_OPEN_TO_EVERYONE',
+      values: { domain: 'open.test', term: '+all' }
+    }
+  ]);
+});
+
+test('SPF: rejects a repeated redirect or exp', async (t) => {
+  for (const [name, terms] of [
+    ['redirect', 'redirect=b.test redirect=b.test'],
+    ['redirect', 'redirect=b.test -all redirect=c.test'],
+    ['exp', 'exp=b.test exp=c.test -all']
+  ]) {
+    const zones = {
+      txt: { 'a.test': [[`v=spf1 ${terms}`]], 'b.test': [['v=spf1 -all']] }
+    };
+    t.deepEqual(await check('SPF', zones), {
+      status: 'ERROR',
+      count: null,
+      findings: [
+        { code: 'SPF_REPEATED_MODIFIER', values: { domain: 'a.test', name } }
+      ]
+    });
+  }
+});
+
 test('SPF: rejects a term that matches every address', async (t) => {
   for (const term of [
     'ip4:0.0.0.0/0',

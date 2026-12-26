@@ -43,7 +43,8 @@ const valid = {
     'redirect=b.test',
     'redirect=%{d}.b.test',
     'foo=bar',
-    'exp=b.test'
+    'exp=b.test',
+    'exp='
   ]
 };
 
@@ -96,7 +97,19 @@ const invalid = {
     'ptr/24'
   ],
   all: ['all:b.test', 'all/24'],
-  redirect: ['redirect=', 'redirect=b', 'redirect=192.0.2.1']
+  redirect: ['redirect=', 'redirect=b', 'redirect=192.0.2.1'],
+  'modifiers with a sign': [
+    '+redirect=b.test',
+    '-redirect=b.test',
+    '~foo=bar',
+    '?exp=b.test',
+    '+a=b.test'
+  ],
+  'other characters than plain ones': [
+    'a:münchen.test',
+    'include:münchen.test',
+    'exists:%{i}.münchen.test'
+  ]
 };
 
 for (const [name, terms] of Object.entries(valid)) {
