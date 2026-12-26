@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 const process = require('node:process');
+const { parseArgs } = require('node:util');
 const { checkDomain, getExitCode } = require('./lib/check');
 const { formatLine } = require('./lib/format');
 const { readDomains } = require('./lib/input');
 const resolver = require('./lib/resolver');
+const { isDomainName } = require('./lib/spf-values');
 
 // In "domain-sanity ... | head -3", head stops reading after 3 lines. That's not
 // a problem, so stop quietly. 141 is what other commands return in that case.
@@ -15,16 +17,50 @@ process.stdout.on('error', (err) => {
   throw err;
 });
 
+const USAGE = `Usage: domain-sanity [options] <domain, or file with one domain per line> [more...]
+
+Options:
+  --json                      print the results as JSON
+  --require-include <domain>  report an error if the SPF record doesn't include
+                              this domain. You can use it several times`;
+
+// Splits what was typed into options and inputs. It throws an error if there's
+// an option we don't know, or one without a valid value.
+function readArguments() {
+  const { values, positionals } = parseArgs({
+    options: {
+      json: { type: 'boolean', default: false },
+      'require-include': { type: 'string', multiple: true, default: [] }
+    },
+    allowPositionals: true
+  });
+
+  const requiredIncludes = values['require-include'];
+  const invalid = requiredIncludes.find((include) => !isDomainName(include));
+  if (invalid !== undefined) {
+    throw new Error(`--require-include needs a domain, not "${invalid}"`);
+  }
+
+  return { json: values.json, requiredIncludes, inputs: positionals };
+}
+
+function showUsage(problem) {
+  console.error(problem ? `${problem}\n\n${USAGE}` : USAGE);
+  process.exitCode = 2;
+}
+
 async function main() {
-  // The first two entries are node itself and this file
-  const args = process.argv.slice(2);
-  const json = args.includes('--json');
-  const inputs = args.filter((arg) => arg !== '--json');
+  let options;
+  try {
+    options = readArguments();
+  } catch (err) {
+    showUsage(err.message);
+    return;
+  }
+
+  const { json, requiredIncludes, inputs } = options;
   if (inputs.length === 0) {
-    console.error(
-      'Usage: domain-sanity [--json] <domain, or file with one domain per line> [more...]'
-    );
-    process.exitCode = 2;
+    showUsage();
     return;
   }
 
@@ -38,7 +74,8 @@ async function main() {
 
   const statuses = new Set();
   for (const domain of domains) {
-    for (const result of await checkDomain(domain, resolver)) {
+    const found = await checkDomain(domain, resolver, { requiredIncludes });
+    for (const result of found) {
       results.push(result);
       if (!json) {
         console.log(formatLine(result));

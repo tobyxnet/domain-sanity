@@ -25,8 +25,8 @@ function fakeResolver({ txt = {}, mx = {}, a = {}, aaaa = {} }) {
 
 // Runs all checks on a.test and returns the result of one of them, without the
 // check's name and the domain, because those are the same in every test
-async function check(name, zones) {
-  const results = await checkDomain('a.test', fakeResolver(zones));
+async function check(name, zones, options) {
+  const results = await checkDomain('a.test', fakeResolver(zones), options);
   const result = results.find((result) => result.check === name);
 
   // Our texts can change, so no test compares them. But each one has to fit the
@@ -441,6 +441,105 @@ test('SPF: shows several warnings at once', async (t) => {
         values: { terms: [{ term: 'a:gone1.test', domain: 'a.test' }] }
       }
     ]
+  });
+});
+
+// Requires include:need.test. Both records lead to servers that exist.
+const checkRequired = (record) =>
+  check(
+    'SPF',
+    {
+      txt: {
+        'a.test': [[record]],
+        'need.test': [['v=spf1 ip4:192.0.2.1 -all']],
+        // Real DNS ignores the dot at the end, our pretend one doesn't
+        'need.test.': [['v=spf1 ip4:192.0.2.1 -all']],
+        'nested.test': [['v=spf1 include:need.test -all']]
+      }
+    },
+    { requiredIncludes: ['need.test'] }
+  );
+
+test('SPF: accepts a required include that works', async (t) => {
+  for (const [record, count] of [
+    ['v=spf1 include:need.test -all', 1],
+    ['v=spf1 include:NEED.test. -all', 1],
+    ['v=spf1 include:nested.test -all', 2],
+    ['v=spf1 redirect=nested.test', 2]
+  ]) {
+    t.deepEqual(await checkRequired(record), {
+      status: 'OK',
+      count,
+      findings: []
+    });
+  }
+});
+
+test('SPF: reports a required include that is missing', async (t) => {
+  for (const record of ['v=spf1 -all', 'v=spf1 include=need.test -all']) {
+    t.deepEqual(await checkRequired(record), {
+      status: 'ERROR',
+      count: 0,
+      findings: [
+        {
+          code: 'SPF_REQUIRED_INCLUDE_MISSING',
+          values: { domain: 'a.test', include: 'need.test' }
+        }
+      ]
+    });
+  }
+});
+
+test('SPF: reports a required include after an all', async (t) => {
+  t.deepEqual(await checkRequired('v=spf1 -all include:need.test'), {
+    status: 'ERROR',
+    count: 0,
+    findings: [
+      {
+        code: 'SPF_REQUIRED_INCLUDE_UNUSED',
+        values: { domain: 'a.test', include: 'need.test' }
+      }
+    ]
+  });
+});
+
+test('SPF: reports a required include that does not accept', async (t) => {
+  for (const sign of ['-', '~', '?']) {
+    t.deepEqual(await checkRequired(`v=spf1 ${sign}include:need.test -all`), {
+      status: 'ERROR',
+      count: 1,
+      findings: [
+        {
+          code: 'SPF_REQUIRED_INCLUDE_WRONG_SIGN',
+          values: { domain: 'a.test', include: 'need.test', sign }
+        }
+      ]
+    });
+  }
+});
+
+test('SPF: a required include inside a rejected one does not work', async (t) => {
+  const { findings } = await checkRequired('v=spf1 -include:nested.test -all');
+  t.is(findings[0].code, 'SPF_REQUIRED_INCLUDE_MISSING');
+});
+
+test('SPF: reports a missing include next to other problems', async (t) => {
+  const { status, findings } = await checkRequired('v=spf1 a:gone1.test ?all');
+  t.is(status, 'ERROR');
+  t.deepEqual(
+    findings.map(({ code }) => code),
+    ['SPF_REQUIRED_INCLUDE_MISSING', 'SPF_NEUTRAL', 'SPF_VOID_LOOKUPS']
+  );
+
+  const over = await checkRequired(`v=spf1 ${'a '.repeat(11)}-all`);
+  t.is(over.status, 'OVER');
+  t.is(over.findings[1].code, 'SPF_REQUIRED_INCLUDE_MISSING');
+});
+
+test('a required include has to be a domain', async (t) => {
+  const options = { requiredIncludes: ['include:need.test'] };
+  await t.throwsAsync(checkDomain('a.test', fakeResolver({}), options), {
+    instanceOf: TypeError
   });
 });
 

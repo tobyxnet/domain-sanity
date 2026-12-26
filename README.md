@@ -86,13 +86,23 @@ For DMARC, there has to be a policy. `none` is merely OK for a start in 2026, bu
 
 The columns are separated by tabs, so you can pipe the output into other tools.
 
+If you know which mail services a domain should use, you can require their includes. Here's a few examples for common providers:
+
+```sh
+domain-sanity --require-include spf.forwardemail.net example.com
+domain-sanity --require-include spf.messagingengine.com example.com
+domain-sanity --require-include icloud.com example.com
+```
+
+You then get an `ERROR` if the include is missing, if it comes after the `all` and is never used, or if it doesn't allow the service to send, like `-include:`. It can also be inside another included record. Use the option several times for several services.
+
 The exit code is there for scripts:
 
 | Code | Meaning |
 | ---- | ------- |
 | 0 | All good, or only warnings |
 | 1 | At least one domain has a problem, or the file couldn't be read |
-| 2 | You forgot the domain or file |
+| 2 | You forgot the domain or file, or an option is wrong |
 | 3 | No problems found, but some DNS lookups failed |
 
 For other programs, `--json` prints the results as a JSON list instead:

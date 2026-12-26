@@ -52,3 +52,26 @@ test('stops quietly when nobody reads the output anymore', async (t) => {
   t.is(stderr, '');
   t.is(code, 141);
 });
+
+test('explains the usage after a wrong option', async (t) => {
+  for (const args of [
+    ['--jsn', devNull],
+    [devNull, '--require-include'],
+    ['--require-include', 'include:b.test', devNull]
+  ]) {
+    const { code, stderr } = await run(...args);
+    t.is(code, 2);
+    t.regex(stderr, /Usage:/);
+  }
+});
+
+test('accepts several required includes', async (t) => {
+  const { code, stderr } = await run(
+    '--require-include',
+    'b.test',
+    '--require-include=c.test',
+    devNull
+  );
+  t.is(stderr, '');
+  t.is(code, 0);
+});
