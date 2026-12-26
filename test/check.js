@@ -29,6 +29,18 @@ async function check(name, zones) {
 
 const server = (exchange, priority = 10) => ({ exchange, priority });
 
+// So other projects can use the checks with their own resolver, even on a Node
+// version that our tangerine and undici don't support
+test('the checks do not load a resolver themselves', (t) => {
+  t.false(require.resolve('tangerine') in require.cache);
+});
+
+test('a forgotten resolver is not reported as a domain problem', async (t) => {
+  await t.throwsAsync(checkDomain('a.test'), {
+    message: 'checkDomain needs a resolver'
+  });
+});
+
 test('SPF: accepts 10 lookups and flags 11', async (t) => {
   const spf = (count) => ({
     txt: { 'a.test': [[`v=spf1 ${'a '.repeat(count)}-all`]] }

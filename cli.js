@@ -2,6 +2,7 @@
 const process = require('node:process');
 const { checkDomain, getExitCode } = require('./lib/check');
 const { readDomains } = require('./lib/input');
+const resolver = require('./lib/resolver');
 
 async function main() {
   // The first two entries are node itself and this file
@@ -22,7 +23,7 @@ async function main() {
 
   const statuses = new Set();
   for (const domain of domains) {
-    for (const { status, line } of await checkDomain(domain)) {
+    for (const { status, line } of await checkDomain(domain, resolver)) {
       console.log(line);
       statuses.add(status);
     }
