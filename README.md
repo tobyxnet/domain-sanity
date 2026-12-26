@@ -10,38 +10,34 @@ My coding endeavors are sparse, expect small steps, and be nice. I try to adhere
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 22.19 or newer and [pnpm](https://pnpm.io). Then:
+You need [Node.js](https://nodejs.org) 22.19 or newer. Then:
 
 ```sh
-git clone https://github.com/tobyxnet/domain-sanity.git
-cd domain-sanity
-pnpm install
-pnpm add -g .
+npm install -g domain-sanity
 ```
 
-The last line makes the `domain-sanity` command available everywhere on your computer. If pnpm complains that its global bin directory isn't in PATH, run `pnpm setup`, open a new terminal, go back to the folder and try that line again. To remove the command, run `pnpm remove -g domain-sanity`.
-
-If you don't want to install the command, use `./cli.js` instead of `domain-sanity` inside the folder.
+This makes the `domain-sanity` command available everywhere on your computer. To remove it, run `npm uninstall -g domain-sanity`.
 
 ## Use
 
-Check a single domain:
+Check one domain, or several at once:
 
 ```sh
 domain-sanity example.com
-```
-
-Or several at once:
-
-```sh
 domain-sanity example.com github.com
 ```
 
-Or put your domains in a text file, one per line. Blank lines and lines starting with `#` are skipped. If a line isn't a domain, you're told which one, and nothing is checked until you fix it. There's an example you can try:
+Or put your domains in a text file, one per line. Blank lines and lines starting with `#` are skipped:
 
 ```sh
-domain-sanity domains.example.txt
+domain-sanity domains.txt
 ```
+
+If a line isn't a domain, you're told which one, and nothing is checked until you fix it.
+
+### The result
+
+You get one line per check:
 
 ```
 OK	SPF	0	example.com
@@ -58,13 +54,58 @@ ERROR	MX	0	does-not-exist-x7q2.com	NO RECORDS
 ERROR	DMARC	0	does-not-exist-x7q2.com	NO RECORDS
 ```
 
-You get one line per check, with these columns:
+The columns are separated by tabs, so you can pipe the output into other tools:
 
-1. `OK`, `WARN` (it works, but you should fix it), `OVER` (too many SPF lookups), `ERROR` or `UNKNOWN` (the DNS lookup failed, so try again)
+1. The status, see below
 2. The check: `SPF`, `MX` or `DMARC`
 3. The number of SPF lookups, or of MX or DMARC records
 4. The domain
 5. Details, if there are any
+
+| Status | Meaning |
+| ------ | ------- |
+| `OK` | All good |
+| `WARN` | It works, but you should fix it |
+| `OVER` | Too many SPF lookups |
+| `ERROR` | Something is wrong or missing |
+| `UNKNOWN` | The DNS lookup failed, so try again |
+
+### Options
+
+| Option | What it does |
+| ------ | ------------ |
+| `--json` | Prints the results as JSON, see [For scripts and other programs](#for-scripts-and-other-programs) |
+| `--require-include <domain>` | Reports an error if the SPF record doesn't include this domain |
+| `--require-mx <server>` | Reports an error if this mail server is missing, or if there are others that you didn't require |
+
+If you know which mail service a domain should use, you can require its records. Use the options several times for several includes or servers. Here's a few examples for common providers:
+
+```sh
+# Forward Email
+domain-sanity --require-include spf.forwardemail.net --require-mx mx1.forwardemail.net --require-mx mx2.forwardemail.net example.com
+
+# Fastmail
+domain-sanity --require-include spf.messagingengine.com --require-mx in1-smtp.messagingengine.com --require-mx in2-smtp.messagingengine.com example.com
+
+# iCloud
+domain-sanity --require-include icloud.com --require-mx mx01.mail.icloud.com --require-mx mx02.mail.icloud.com example.com
+```
+
+- **Includes:** you get an `ERROR` if the include is missing, if it comes after the `all` and is never used, or if it doesn't allow the service to send, like `-include:`. It can also be inside another included record.
+- **Mail servers:** you get an `ERROR` if one of them is missing, but also if there's any other mail server, because that one would get some of your mail.
+
+## What it checks
+
+### SPF
+
+| Your record | Status | Why |
+| ----------- | ------ | --- |
+| Needs more than 10 lookups | `OVER` | Anything above makes SPF fail |
+| Has `+all`, just `all`, or something like `ip4:0.0.0.0/0` | `ERROR` | It lets anyone send as your domain |
+| Has a misspelled term like `includ:`, an invalid value like `ip4:1.2.3`, or a second `redirect=` | `ERROR` | It makes the whole record invalid |
+| Has `?all`, or neither an `all` nor a `redirect=` | `WARN` | It has no opinion on senders it doesn't list, so it hardly protects you. Change it to `~all` or `-all` |
+| Has 1 or 2 terms that find nothing, like `a:old.example` | `WARN` | If the name can be registered again, someone else could take it and send as your domain. Remove it |
+| Has more than 2 of those | `ERROR` | Mail servers may then reject the whole record |
 
 When a domain is `OVER`, the details show what each part of the SPF record costs, most expensive first. An `include:` costs one lookup plus everything inside it. After 50 lookups the tool stops counting and shows `>50`.
 
@@ -72,41 +113,33 @@ When a domain is `OVER`, the details show what each part of the SPF record costs
 OVER	SPF	13	a.example	include:big.example 9, include:small.example 3, mx 1
 ```
 
-An SPF record with `+all` (or just `all`) lets anyone send as your domain, so that's an error. The same goes for terms that match every address, like `ip4:0.0.0.0/0`. A misspelled term like `includ:` or an invalid value like `ip4:1.2.3` is an error too, because it makes the whole record invalid. So is a second `redirect=`. With `?all`, or neither an `all` nor a `redirect=`, the record has no opinion on senders it doesn't list. That works, but it hardly protects you, so you get a `WARN` and should change it to `~all` or `-all`.
+**Why isn't a missing `include:` a problem?** Some mail senders, like Stripe or Forward Email, use a bounce subdomain of yours as the return path (something like `bounce.example.com`). SPF checks the return path, not the From address people see, so that mail is checked against the SPF record of the subdomain, not the one of your main domain. The tool can't guess the subdomain, so add it to your list if you want it checked. Some senders want an include on your main domain anyway, so follow their setup instructions. If you want to be sure it's there, use `--require-include`.
 
-If a term finds nothing, for example because `a:old.example` doesn't exist anymore, you get a `WARN` and should remove it. If the name can be registered again, someone else could take it and send as your domain. With more than 2 of those, it's an error, because mail servers may then reject the whole record.
+### MX
 
-For MX, every mail server needs an IP address. A domain that doesn't take mail should say so with a null record (a single `.` as the mail server), so `NULL RECORD` is OK and `NO RECORDS` is an error.
+| Your record | Status | Why |
+| ----------- | ------ | --- |
+| Has a mail server without an IP address | `ERROR` | Mail can't be delivered there |
+| Is missing (`NO RECORDS`) | `ERROR` | A domain that doesn't take mail should say so with a null record |
+| Is a null record, a single `.` as the mail server (`NULL RECORD`) | `OK` | It clearly says that the domain takes no mail |
+| Is a null record next to other mail servers | `ERROR` | They contradict each other |
 
 MX and SPF are intertwined: a domain with a null record can't get bounces or replies, so it shouldn't send mail either. Its SPF record has to be exactly `v=spf1 -all`, anything else is an error. If your domain only sends mail, give it a real MX record that accepts bounces.
 
-Some mail senders, like Stripe or Forward Email, use a bounce subdomain of yours as the return path (something like `bounce.example.com`). This is a technically advanced setup, because bounces lead somewhere sensible, however SPF checks the return path, not the From address people see, so mail sent that way is checked against the SPF record of the subdomain, not the one of your main domain. That's why a missing `include:` isn't reported as a problem. Some senders want one on your main domain anyway, so follow their setup instructions. The tool can't guess the subdomain, so add it to your list if you want it checked. If you don't know what I'm talking about, I currently don't have a way of explaining it better.
+### DMARC
 
-For DMARC, there has to be a policy. `none` is merely OK for a start in 2026, but that's only monitoring and offers no spoof protection whatsoever, so you get a `WARN` and should change it to `quarantine` or `reject` in due time. Subdomains without their own record inherit the policy of their parent domain. You also get a `WARN` for `sp=none`, because it leaves those subdomains unprotected, and for `quarantine` with a `pct` under 100 or with `t=y`, because then some or all of the mail is treated like `none`.
+| Your record | Status | Why |
+| ----------- | ------ | --- |
+| Is missing, or has no valid policy | `ERROR` | There has to be a policy |
+| Has `p=none` | `WARN` | It's merely OK for a start in 2026, but that's only monitoring and offers no spoof protection whatsoever. Change it to `quarantine` or `reject` in due time |
+| Has `sp=none` | `WARN` | It leaves your subdomains unprotected |
+| Has `p=quarantine` with a `pct` under 100, or with `t=y` | `WARN` | Some or all of the mail is treated like `none` |
 
-The columns are separated by tabs, so you can pipe the output into other tools.
+Subdomains without their own record inherit the policy of their parent domain.
 
-If you know which mail services a domain should use, you can require their includes. Here's a few examples for common providers:
+## For scripts and other programs
 
-```sh
-domain-sanity --require-include spf.forwardemail.net example.com
-domain-sanity --require-include spf.messagingengine.com example.com
-domain-sanity --require-include icloud.com example.com
-```
-
-You then get an `ERROR` if the include is missing, if it comes after the `all` and is never used, or if it doesn't allow the service to send, like `-include:`. It can also be inside another included record. Use the option several times for several services.
-
-The same works for mail servers, a few examples:
-
-```sh
-domain-sanity --require-mx mx1.forwardemail.net --require-mx mx2.forwardemail.net example.com
-domain-sanity --require-mx eu1-smtp.messagingengine.com --require-mx eu2-smtp.messagingengine.com example.com
-domain-sanity --require-mx mx01.mail.icloud.com --require-mx mx02.mail.icloud.com example.com
-```
-
-Here you get an `ERROR` if one of them is missing, but also if there's any other mail server, because that one would get some of your mail.
-
-The exit code is there for scripts:
+### Exit codes
 
 | Code | Meaning |
 | ---- | ------- |
@@ -115,13 +148,13 @@ The exit code is there for scripts:
 | 2 | Something you typed is wrong or missing: a domain, a file or one of its lines, or an option |
 | 3 | No problems found, but some DNS lookups failed |
 
-For other programs, `--json` prints the results as a JSON list instead:
+### JSON
 
 ```sh
 domain-sanity --json example.com
 ```
 
-Instead of a text, each result has a list of `findings`. A finding has a `code` that stays the same even if we change our wording, and `values` that say more about it:
+`--json` prints a list of results. Instead of a text, each result has a list of `findings`. A finding has a `code` that stays the same even if we change our wording, and `values` that say more about it:
 
 ```json
 {
@@ -140,9 +173,9 @@ Instead of a text, each result has a list of `findings`. A finding has a `code` 
 
 All codes are in [lib/findings.js](lib/findings.js).
 
-## Use it in your own code
+### In your own code
 
-`checkDomain` runs the same checks and returns the same results as `--json`. It needs a resolver for the DNS lookups. That can be the one from Node, or [tangerine](https://github.com/forwardemail/nodejs-dns-over-https-tangerine), which the command uses:
+`checkDomain` runs the same checks and returns the same results as `--json`. It needs a resolver for the DNS lookups. That can be the one from Node, or [tangerine](https://github.com/forwardemail/tangerine), which the command uses:
 
 ```js
 const dns = require('node:dns');
@@ -174,10 +207,17 @@ The last argument is optional.
 
 ## Development
 
+You need [pnpm](https://pnpm.io).
+
 ```sh
+git clone https://github.com/tobyxnet/domain-sanity.git
+cd domain-sanity
+pnpm install
 pnpm test
 pnpm lint
 ```
+
+Inside the folder, use `./cli.js` instead of `domain-sanity`. There's an example list you can try: `./cli.js domains.example.txt`.
 
 The tests use made-up DNS records, so they work offline.
 
