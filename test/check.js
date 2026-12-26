@@ -225,11 +225,11 @@ test('SPF: ignores modifiers that are named like a mechanism', async (t) => {
 const neutral =
   'a.test has no opinion on other senders, change to ~all or -all in due time';
 
-test('SPF: accepts ?all or no all with a recommendation', async (t) => {
+test('SPF: warns about ?all or no all', async (t) => {
   for (const record of ['v=spf1 mx ?all', 'v=spf1 mx']) {
     const zones = { txt: { 'a.test': [[record]] } };
     t.deepEqual(await check('SPF', zones), {
-      status: 'OK',
+      status: 'WARN',
       count: 1,
       details: neutral
     });
@@ -245,13 +245,13 @@ test('SPF: a redirect leaves the opinion to the other record', async (t) => {
     count: 1
   });
   t.deepEqual(await check('SPF', zones('v=spf1 ?all')), {
-    status: 'OK',
+    status: 'WARN',
     count: 1,
     details: neutral.replace('a.test', 'b.test')
   });
 });
 
-test('SPF: an included ?all needs no recommendation', async (t) => {
+test('SPF: does not warn about an included ?all', async (t) => {
   const zones = {
     txt: {
       'a.test': [['v=spf1 include:b.test -all']],
@@ -372,10 +372,10 @@ test('DMARC: accepts reject and shows the policy', async (t) => {
   });
 });
 
-test('DMARC: accepts none with a recommendation', async (t) => {
+test('DMARC: warns about none', async (t) => {
   const zones = { txt: { '_dmarc.a.test': [['v=DMARC1; p=none']] } };
   t.deepEqual(await check('DMARC', zones), {
-    status: 'OK',
+    status: 'WARN',
     count: 1,
     details: 'policy is none, change to quarantine or reject in due time'
   });
@@ -422,8 +422,10 @@ test('an invalid name is an ERROR', async (t) => {
 
 test('the exit code puts real problems first', (t) => {
   t.is(getExitCode(new Set(['OK'])), 0);
+  t.is(getExitCode(new Set(['OK', 'WARN'])), 0);
   t.is(getExitCode(new Set(['OK', 'ERROR'])), 1);
   t.is(getExitCode(new Set(['OK', 'OVER'])), 1);
   t.is(getExitCode(new Set(['OK', 'UNKNOWN'])), 3);
+  t.is(getExitCode(new Set(['WARN', 'UNKNOWN'])), 3);
   t.is(getExitCode(new Set(['UNKNOWN', 'ERROR'])), 1);
 });

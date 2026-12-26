@@ -49,7 +49,7 @@ OK	MX	1	example.com	NULL RECORD
 OK	DMARC	1	example.com	policy is reject
 OK	SPF	1	gmail.com
 OK	MX	5	gmail.com
-OK	DMARC	1	gmail.com	policy is none, change to quarantine or reject in due time
+WARN	DMARC	1	gmail.com	policy is none, change to quarantine or reject in due time
 OK	SPF	10	github.com
 OK	MX	1	github.com
 OK	DMARC	1	github.com	policy is quarantine
@@ -60,7 +60,7 @@ ERROR	DMARC	0	does-not-exist-x7q2.com	NO RECORDS
 
 You get one line per check, with these columns:
 
-1. `OK`, `OVER` (too many SPF lookups), `ERROR` or `UNKNOWN` (the DNS lookup failed, so try again)
+1. `OK`, `WARN` (it works, but you should fix it), `OVER` (too many SPF lookups), `ERROR` or `UNKNOWN` (the DNS lookup failed, so try again)
 2. The check: `SPF`, `MX` or `DMARC`
 3. The number of SPF lookups, or of MX or DMARC records
 4. The domain
@@ -72,7 +72,7 @@ When a domain is `OVER`, the details show what each part of the SPF record costs
 OVER	SPF	13	a.example	include:big.example 9, include:small.example 3, mx 1
 ```
 
-An SPF record with `+all` (or just `all`) lets anyone send as your domain, so that's an error. The same goes for terms that match every address, like `ip4:0.0.0.0/0`. A misspelled term like `includ:` or an invalid value like `ip4:1.2.3` is an error too, because it makes the whole record invalid. With `?all`, or neither an `all` nor a `redirect=`, the record has no opinion on senders it doesn't list. That's OK, but you get a recommendation to change it to `~all` or `-all`.
+An SPF record with `+all` (or just `all`) lets anyone send as your domain, so that's an error. The same goes for terms that match every address, like `ip4:0.0.0.0/0`. A misspelled term like `includ:` or an invalid value like `ip4:1.2.3` is an error too, because it makes the whole record invalid. With `?all`, or neither an `all` nor a `redirect=`, the record has no opinion on senders it doesn't list. That works, but it hardly protects you, so you get a `WARN` and should change it to `~all` or `-all`.
 
 For MX, every mail server needs an IP address. A domain that doesn't take mail should say so with a null record (a single `.` as the mail server), so `NULL RECORD` is OK and `NO RECORDS` is an error.
 
@@ -80,7 +80,7 @@ MX and SPF are intertwined: a domain with a null record can't get bounces or rep
 
 Some mail senders, like Stripe or Forward Email, use a bounce subdomain of yours as the return path (something like `bounce.example.com`). This is a technically advanced setup, because bounces lead somewhere sensible, however SPF checks the return path, not the From address people see, so mail sent that way is checked against the SPF record of the subdomain, not the one of your main domain. That's why a missing `include:` isn't reported as a problem. Some senders want one on your main domain anyway, so follow their setup instructions. The tool can't guess the subdomain, so add it to your list if you want it checked. If you don't know what I'm talking about, I currently don't have a way of explaining it better.
 
-For DMARC, there has to be a policy. `none` is merely OK for a start in 2026, but that's only monitoring and offers no spoof protection whatsoever, so you get a recommendation to change it to `quarantine` or `reject` in due time. Subdomains without their own record inherit the policy of their parent domain.
+For DMARC, there has to be a policy. `none` is merely OK for a start in 2026, but that's only monitoring and offers no spoof protection whatsoever, so you get a `WARN` and should change it to `quarantine` or `reject` in due time. Subdomains without their own record inherit the policy of their parent domain.
 
 The columns are separated by tabs, so you can pipe the output into other tools.
 
@@ -88,7 +88,7 @@ The exit code is there for scripts:
 
 | Code | Meaning |
 | ---- | ------- |
-| 0 | All good |
+| 0 | All good, or only warnings |
 | 1 | At least one domain has a problem, or the file couldn't be read |
 | 2 | You forgot the domain or file |
 | 3 | No problems found, but some DNS lookups failed |
