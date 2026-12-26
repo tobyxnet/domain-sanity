@@ -16,26 +16,31 @@ You need [Node.js](https://nodejs.org) 22.19 or newer and [pnpm](https://pnpm.io
 git clone https://github.com/tobyxnet/domain-sanity.git
 cd domain-sanity
 pnpm install
+pnpm add -g .
 ```
+
+The last line makes the `domain-sanity` command available everywhere on your computer. If pnpm complains that its global bin directory isn't in PATH, run `pnpm setup`, open a new terminal, go back to the folder and try that line again. To remove the command, run `pnpm remove -g domain-sanity`.
+
+If you don't want to install the command, use `./cli.js` instead of `domain-sanity` inside the folder.
 
 ## Use
 
 Check a single domain:
 
 ```sh
-./cli.js example.com
+domain-sanity example.com
 ```
 
 Or several at once:
 
 ```sh
-./cli.js example.com github.com
+domain-sanity example.com github.com
 ```
 
 Or put your domains in a text file, one per line. Blank lines and lines starting with `#` are skipped. There's an example you can try:
 
 ```sh
-./cli.js domains.example.txt
+domain-sanity domains.example.txt
 ```
 
 ```
@@ -91,7 +96,7 @@ The exit code is there for scripts:
 For other programs, `--json` prints the results as a JSON list instead:
 
 ```sh
-./cli.js --json example.com
+domain-sanity --json example.com
 ```
 
 ## What it doesn't do (yet)
