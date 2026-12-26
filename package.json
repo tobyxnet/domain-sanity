@@ -1,12 +1,28 @@
 {
   "name": "domain-sanity",
   "version": "0.3.0",
-  "private": true,
   "description": "Sanity checks for mail-related DNS records of domains",
+  "keywords": [
+    "spf",
+    "dmarc",
+    "mx",
+    "dns",
+    "email",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tobyxnet/domain-sanity.git"
+  },
   "license": "MIT",
+  "main": "lib/check.js",
   "bin": {
     "domain-sanity": "cli.js"
   },
+  "files": [
+    "cli.js",
+    "lib"
+  ],
   "scripts": {
     "lint": "xo",
     "test": "ava"

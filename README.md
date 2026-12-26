@@ -140,9 +140,33 @@ Instead of a text, each result has a list of `findings`. A finding has a `code` 
 
 All codes are in [lib/findings.js](lib/findings.js).
 
+## Use it in your own code
+
+`checkDomain` runs the same checks and returns the same results as `--json`. It needs a resolver for the DNS lookups. That can be the one from Node, or [tangerine](https://github.com/forwardemail/nodejs-dns-over-https-tangerine), which the command uses:
+
+```js
+const dns = require('node:dns');
+const { checkDomain } = require('domain-sanity');
+
+async function main() {
+  const results = await checkDomain('example.com', dns.promises, {
+    requiredIncludes: ['spf.forwardemail.net'],
+    requiredMx: ['mx1.forwardemail.net', 'mx2.forwardemail.net']
+  });
+
+  for (const { check, status, findings } of results) {
+    console.log(check, status, findings);
+  }
+}
+
+main();
+```
+
+The last argument is optional.
+
 ## What it doesn't do (yet)
 
-- It only checks SPF, MX and DMARC. Other things might be next because it's Christmas.
+- It only checks SPF, MX and DMARC.
 - For DMARC, it only looks at the policy and what weakens it, not at the reporting addresses or other settings.
 - For MX, it only looks up the mail servers. It doesn't connect to them.
 - An `include:` with a macro in it (like `%{i}`) counts as one lookup, but isn't followed. The real answer depends on who is sending the mail.

@@ -47,6 +47,11 @@ test('the checks do not load a resolver themselves', (t) => {
   t.false(require.resolve('tangerine') in require.cache);
 });
 
+// What other projects get with require('domain-sanity')
+test('the package gives access to checkDomain', (t) => {
+  t.is(require('..').checkDomain, checkDomain);
+});
+
 test('a forgotten resolver is not reported as a domain problem', async (t) => {
   await t.throwsAsync(checkDomain('a.test'), {
     message: 'checkDomain needs a resolver'
