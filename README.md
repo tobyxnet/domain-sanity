@@ -82,7 +82,7 @@ MX and SPF are intertwined: a domain with a null record can't get bounces or rep
 
 Some mail senders, like Stripe or Forward Email, use a bounce subdomain of yours as the return path (something like `bounce.example.com`). This is a technically advanced setup, because bounces lead somewhere sensible, however SPF checks the return path, not the From address people see, so mail sent that way is checked against the SPF record of the subdomain, not the one of your main domain. That's why a missing `include:` isn't reported as a problem. Some senders want one on your main domain anyway, so follow their setup instructions. The tool can't guess the subdomain, so add it to your list if you want it checked. If you don't know what I'm talking about, I currently don't have a way of explaining it better.
 
-For DMARC, there has to be a policy. `none` is merely OK for a start in 2026, but that's only monitoring and offers no spoof protection whatsoever, so you get a `WARN` and should change it to `quarantine` or `reject` in due time. Subdomains without their own record inherit the policy of their parent domain.
+For DMARC, there has to be a policy. `none` is merely OK for a start in 2026, but that's only monitoring and offers no spoof protection whatsoever, so you get a `WARN` and should change it to `quarantine` or `reject` in due time. Subdomains without their own record inherit the policy of their parent domain. You also get a `WARN` for `sp=none`, because it leaves those subdomains unprotected, and for `quarantine` with a `pct` under 100 or with `t=y`, because then some or all of the mail is treated like `none`.
 
 The columns are separated by tabs, so you can pipe the output into other tools.
 
@@ -143,7 +143,7 @@ All codes are in [lib/findings.js](lib/findings.js).
 ## What it doesn't do (yet)
 
 - It only checks SPF, MX and DMARC. Other things might be next because it's Christmas.
-- For DMARC, it only looks at the policy, not at the reporting addresses or other settings.
+- For DMARC, it only looks at the policy and what weakens it, not at the reporting addresses or other settings.
 - For MX, it only looks up the mail servers. It doesn't connect to them.
 - An `include:` with a macro in it (like `%{i}`) counts as one lookup, but isn't followed. The real answer depends on who is sending the mail.
 - SPF has a few other limits, like the one on the number of mail servers behind an `mx`. Those aren't checked.

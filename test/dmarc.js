@@ -21,7 +21,8 @@ test('reads the policy of a domain', async (t) => {
   });
   t.deepEqual(await getDmarcPolicy('a.test', resolver), {
     policy: 'reject',
-    source: 'a.test'
+    source: 'a.test',
+    problems: [{ code: 'DMARC_SUBDOMAINS_NONE', values: { domain: 'a.test' } }]
   });
 });
 
@@ -31,7 +32,8 @@ test('a subdomain inherits sp from its parent', async (t) => {
   });
   t.deepEqual(await getDmarcPolicy('x.y.a.test', resolver), {
     policy: 'quarantine',
-    source: 'a.test'
+    source: 'a.test',
+    problems: []
   });
 });
 
@@ -39,7 +41,8 @@ test('a subdomain inherits p when there is no sp', async (t) => {
   const resolver = fakeResolver({ '_dmarc.a.test': ['v=DMARC1; p=reject'] });
   t.deepEqual(await getDmarcPolicy('x.a.test', resolver), {
     policy: 'reject',
-    source: 'a.test'
+    source: 'a.test',
+    problems: []
   });
 });
 
@@ -50,7 +53,8 @@ test('a record of its own beats the parent', async (t) => {
   });
   t.deepEqual(await getDmarcPolicy('x.a.test', resolver), {
     policy: 'none',
-    source: 'x.a.test'
+    source: 'x.a.test',
+    problems: []
   });
 });
 

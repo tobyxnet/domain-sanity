@@ -861,6 +861,87 @@ test('DMARC: warns about none', async (t) => {
   });
 });
 
+// Checks a.test with this DMARC record
+async function getDmarcProblems(record) {
+  const zones = { txt: { '_dmarc.a.test': [[record]] } };
+  const { status, findings } = await check('DMARC', zones);
+  // The first finding is always the policy itself
+  return { status, problems: findings.slice(1) };
+}
+
+test('DMARC: warns if subdomains have no protection', async (t) => {
+  const problems = [
+    { code: 'DMARC_SUBDOMAINS_NONE', values: { domain: 'a.test' } }
+  ];
+  for (const tags of [
+    'p=reject; sp=none',
+    'p=quarantine; sp=none',
+    'p=reject; sp=none; np=reject'
+  ]) {
+    t.deepEqual(await getDmarcProblems(`v=DMARC1; ${tags}`), {
+      status: 'WARN',
+      problems
+    });
+  }
+});
+
+test('DMARC: warns if quarantine only covers some of the mail', async (t) => {
+  const partly = (percent) => ({
+    code: 'DMARC_PARTLY_APPLIED',
+    values: { domain: 'a.test', percent }
+  });
+  const testMode = {
+    code: 'DMARC_TEST_MODE',
+    values: { domain: 'a.test' }
+  };
+  for (const [tags, problems] of [
+    ['pct=0', [partly(0)]],
+    ['pct=99', [partly(99)]],
+    ['t=y', [testMode]],
+    ['t=Y; pct=5', [partly(5), testMode]]
+  ]) {
+    t.deepEqual(await getDmarcProblems(`v=DMARC1; p=quarantine; ${tags}`), {
+      status: 'WARN',
+      problems
+    });
+  }
+});
+
+test('DMARC: the limits of a parent count too', async (t) => {
+  const record = 'v=DMARC1; p=reject; sp=quarantine; pct=10';
+  const resolver = fakeResolver({ txt: { '_dmarc.a.test': [[record]] } });
+  const results = await checkDomain('www.a.test', resolver);
+  t.deepEqual(results[2].findings, [
+    {
+      code: 'DMARC_POLICY',
+      values: { policy: 'quarantine', domain: 'a.test' }
+    },
+    {
+      code: 'DMARC_PARTLY_APPLIED',
+      values: { domain: 'a.test', percent: 10 }
+    }
+  ]);
+});
+
+test('DMARC: accepts records that still protect', async (t) => {
+  // With reject, the rest is still quarantined. Servers ignore invalid values.
+  for (const tags of [
+    'p=reject; pct=0',
+    'p=reject; t=y',
+    'p=reject; sp=quarantine',
+    'p=quarantine; pct=100; t=n',
+    'p=quarantine; pct=abc',
+    'p=quarantine; pct=',
+    'p=quarantine; pct=-5',
+    'p=quarantine; pct=101'
+  ]) {
+    t.deepEqual(await getDmarcProblems(`v=DMARC1; ${tags}`), {
+      status: 'OK',
+      problems: []
+    });
+  }
+});
+
 test('DMARC: rejects a missing record', async (t) => {
   t.deepEqual(await check('DMARC', {}), {
     status: 'ERROR',
