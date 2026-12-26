@@ -1,5 +1,6 @@
 const test = require('ava');
 const { checkDomain, getExitCode } = require('../lib/check');
+const { formatLine } = require('../lib/format');
 
 // Answers from plain objects instead of real DNS. A name that's missing
 // behaves like a domain that doesn't exist.
@@ -26,9 +27,15 @@ function fakeResolver({ txt = {}, mx = {}, a = {}, aaaa = {} }) {
 // check's name and the domain, because those are the same in every test
 async function check(name, zones) {
   const results = await checkDomain('a.test', fakeResolver(zones));
-  const { check, domain, ...rest } = results.find(
-    (result) => result.check === name
-  );
+  const result = results.find((result) => result.check === name);
+
+  // Our texts can change, so no test compares them. But each one has to fit the
+  // values it gets.
+  if (/undefined|\[object/.test(formatLine(result))) {
+    throw new Error(`Text and values don't match: ${formatLine(result)}`);
+  }
+
+  const { check, domain, ...rest } = result;
   return rest;
 }
 
@@ -53,14 +60,14 @@ test('returns one result per check, with its name and the domain', async (t) => 
     txt: { 'a.test': [['v=spf1 mx -all']] }
   };
   t.deepEqual(await checkDomain('a.test', fakeResolver(zones)), [
-    { check: 'SPF', domain: 'a.test', status: 'OK', count: 1 },
-    { check: 'MX', domain: 'a.test', status: 'OK', count: 1 },
+    { check: 'SPF', domain: 'a.test', status: 'OK', count: 1, findings: [] },
+    { check: 'MX', domain: 'a.test', status: 'OK', count: 1, findings: [] },
     {
       check: 'DMARC',
       domain: 'a.test',
       status: 'ERROR',
       count: 0,
-      details: 'NO RECORDS'
+      findings: [{ code: 'DMARC_NO_RECORD', values: {} }]
     }
   ]);
 });
@@ -72,12 +79,21 @@ test('SPF: accepts 10 lookups and flags 11', async (t) => {
   });
   t.deepEqual(await check('SPF', spf(10)), {
     status: 'OK',
-    count: 10
+    count: 10,
+    findings: []
   });
   t.deepEqual(await check('SPF', spf(11)), {
     status: 'OVER',
     count: 11,
-    details: `${'a 1, '.repeat(10)}a 1`
+    findings: [
+      {
+        code: 'SPF_TOO_MANY_LOOKUPS',
+        values: {
+          limit: 10,
+          costs: Array.from({ length: 11 }, () => ({ term: 'a', lookups: 1 }))
+        }
+      }
+    ]
   });
 });
 
@@ -92,7 +108,19 @@ test('SPF: shows the most expensive terms first when over', async (t) => {
   t.deepEqual(await check('SPF', zones), {
     status: 'OVER',
     count: 13,
-    details: 'include:big.test 9, include:small.test 3, mx 1'
+    findings: [
+      {
+        code: 'SPF_TOO_MANY_LOOKUPS',
+        values: {
+          limit: 10,
+          costs: [
+            { term: 'include:big.test', lookups: 9 },
+            { term: 'include:small.test', lookups: 3 },
+            { term: 'mx', lookups: 1 }
+          ]
+        }
+      }
+    ]
   });
 });
 
@@ -115,7 +143,7 @@ test('SPF: stops counting when the includes never end', async (t) => {
     status: 'OVER',
     count: 50,
     more: true,
-    details: 'stopped counting'
+    findings: [{ code: 'SPF_STOPPED_COUNTING', values: {} }]
   };
 
   const resolver = endlessResolver();
@@ -135,7 +163,7 @@ test('SPF: reports a missing record', async (t) => {
   t.deepEqual(await check('SPF', {}), {
     status: 'ERROR',
     count: null,
-    details: 'a.test has no SPF record'
+    findings: [{ code: 'SPF_NO_RECORD', values: { domain: 'a.test' } }]
   });
 });
 
@@ -144,7 +172,12 @@ test('SPF: rejects +all', async (t) => {
   t.deepEqual(await check('SPF', zones), {
     status: 'ERROR',
     count: null,
-    details: '+all lets anyone send as a.test'
+    findings: [
+      {
+        code: 'SPF_OPEN_TO_EVERYONE',
+        values: { domain: 'a.test', term: '+all' }
+      }
+    ]
   });
 });
 
@@ -153,7 +186,12 @@ test('SPF: rejects all without a sign', async (t) => {
   t.deepEqual(await check('SPF', zones), {
     status: 'ERROR',
     count: null,
-    details: '+all lets anyone send as a.test'
+    findings: [
+      {
+        code: 'SPF_OPEN_TO_EVERYONE',
+        values: { domain: 'a.test', term: '+all' }
+      }
+    ]
   });
 });
 
@@ -167,7 +205,12 @@ test('SPF: rejects +all in an included record', async (t) => {
   t.deepEqual(await check('SPF', zones), {
     status: 'ERROR',
     count: null,
-    details: '+all lets anyone send as open.test'
+    findings: [
+      {
+        code: 'SPF_OPEN_TO_EVERYONE',
+        values: { domain: 'open.test', term: '+all' }
+      }
+    ]
   });
 });
 
@@ -183,7 +226,9 @@ test('SPF: rejects a term that matches every address', async (t) => {
     t.deepEqual(await check('SPF', zones), {
       status: 'ERROR',
       count: null,
-      details: `${term} lets anyone send as a.test`
+      findings: [
+        { code: 'SPF_OPEN_TO_EVERYONE', values: { domain: 'a.test', term } }
+      ]
     });
   }
 });
@@ -195,7 +240,11 @@ test('SPF: accepts such a term if it lets nobody in', async (t) => {
     'v=spf1 -all ip4:0.0.0.0/0'
   ]) {
     const zones = { txt: { 'a.test': [[record]] } };
-    t.deepEqual(await check('SPF', zones), { status: 'OK', count: 0 });
+    t.deepEqual(await check('SPF', zones), {
+      status: 'OK',
+      count: 0,
+      findings: []
+    });
   }
 });
 
@@ -204,7 +253,12 @@ test('SPF: rejects an unknown mechanism', async (t) => {
   t.deepEqual(await check('SPF', zones), {
     status: 'ERROR',
     count: null,
-    details: 'a.test contains an invalid SPF term: includ:b.test'
+    findings: [
+      {
+        code: 'SPF_INVALID_TERM',
+        values: { domain: 'a.test', term: 'includ:b.test' }
+      }
+    ]
   });
 });
 
@@ -212,19 +266,23 @@ test('SPF: ignores an unknown modifier', async (t) => {
   const zones = { txt: { 'a.test': [['v=spf1 foo=bar -all']] } };
   t.deepEqual(await check('SPF', zones), {
     status: 'OK',
-    count: 0
+    count: 0,
+    findings: []
   });
 });
 
 test('SPF: ignores modifiers that are named like a mechanism', async (t) => {
   for (const term of ['include=b.test', 'a=b.test', 'all=b.test']) {
     const zones = { txt: { 'a.test': [[`v=spf1 ${term} -all`]] } };
-    t.deepEqual(await check('SPF', zones), { status: 'OK', count: 0 });
+    t.deepEqual(await check('SPF', zones), {
+      status: 'OK',
+      count: 0,
+      findings: []
+    });
   }
 });
 
-const neutral =
-  'a.test has no opinion on other senders, change to ~all or -all in due time';
+const neutral = (domain) => ({ code: 'SPF_NEUTRAL', values: { domain } });
 
 test('SPF: warns about ?all or no all', async (t) => {
   for (const record of ['v=spf1 mx ?all', 'v=spf1 mx']) {
@@ -235,7 +293,7 @@ test('SPF: warns about ?all or no all', async (t) => {
     t.deepEqual(await check('SPF', zones), {
       status: 'WARN',
       count: 1,
-      details: neutral
+      findings: [neutral('a.test')]
     });
   }
 });
@@ -246,12 +304,13 @@ test('SPF: a redirect leaves the opinion to the other record', async (t) => {
   });
   t.deepEqual(await check('SPF', zones('v=spf1 ~all')), {
     status: 'OK',
-    count: 1
+    count: 1,
+    findings: []
   });
   t.deepEqual(await check('SPF', zones('v=spf1 ?all')), {
     status: 'WARN',
     count: 1,
-    details: neutral.replace('a.test', 'b.test')
+    findings: [neutral('b.test')]
   });
 });
 
@@ -264,7 +323,8 @@ test('SPF: does not warn about an included ?all', async (t) => {
   };
   t.deepEqual(await check('SPF', zones), {
     status: 'OK',
-    count: 1
+    count: 1,
+    findings: []
   });
 });
 
@@ -274,15 +334,23 @@ const gone = (count) =>
 
 test('SPF: warns about up to 2 terms that find nothing', async (t) => {
   for (const [record, terms] of [
-    ['a:gone1.test', 'a:gone1.test'],
-    ['a:gone1.test/24 exists:gone2.test', 'a:gone1.test/24, exists:gone2.test'],
-    ['a mx', 'a, mx']
+    ['a:gone1.test', ['a:gone1.test']],
+    [
+      'a:gone1.test/24 exists:gone2.test',
+      ['a:gone1.test/24', 'exists:gone2.test']
+    ],
+    ['a mx', ['a', 'mx']]
   ]) {
     const zones = { txt: { 'a.test': [[`v=spf1 ${record} -all`]] } };
     t.deepEqual(await check('SPF', zones), {
       status: 'WARN',
       count: record.split(' ').length,
-      details: `finds nothing and should be removed: ${terms}`
+      findings: [
+        {
+          code: 'SPF_VOID_LOOKUPS',
+          values: { terms: terms.map((term) => ({ term, domain: 'a.test' })) }
+        }
+      ]
     });
   }
 });
@@ -294,7 +362,15 @@ test('SPF: rejects more than 2 terms that find nothing', async (t) => {
   t.deepEqual(await check('SPF', zones), {
     status: 'ERROR',
     count: 3,
-    details: `3 terms find nothing, only 2 are allowed: ${gone(3).join(', ')}`
+    findings: [
+      {
+        code: 'SPF_TOO_MANY_VOID_LOOKUPS',
+        values: {
+          limit: 2,
+          terms: gone(3).map((term) => ({ term, domain: 'a.test' }))
+        }
+      }
+    ]
   });
 });
 
@@ -308,7 +384,12 @@ test('SPF: names the included record with a term that finds nothing', async (t) 
   t.deepEqual(await check('SPF', zones), {
     status: 'WARN',
     count: 2,
-    details: 'finds nothing and should be removed: a:gone1.test in b.test'
+    findings: [
+      {
+        code: 'SPF_VOID_LOOKUPS',
+        values: { terms: [{ term: 'a:gone1.test', domain: 'b.test' }] }
+      }
+    ]
   });
 });
 
@@ -321,14 +402,22 @@ test('SPF: does not warn about terms that find something', async (t) => {
       'a.test': [['v=spf1 a:four.test a:six.test mx:mail.test/24 -all']]
     }
   };
-  t.deepEqual(await check('SPF', zones), { status: 'OK', count: 3 });
+  t.deepEqual(await check('SPF', zones), {
+    status: 'OK',
+    count: 3,
+    findings: []
+  });
 });
 
 test('SPF: skips terms that are unused or depend on the sender', async (t) => {
   const zones = {
     txt: { 'a.test': [['v=spf1 exists:%{i}.b.test ptr -all a:gone1.test']] }
   };
-  t.deepEqual(await check('SPF', zones), { status: 'OK', count: 2 });
+  t.deepEqual(await check('SPF', zones), {
+    status: 'OK',
+    count: 2,
+    findings: []
+  });
 });
 
 test('SPF: a failed lookup is not the same as finding nothing', async (t) => {
@@ -345,18 +434,25 @@ test('SPF: shows several warnings at once', async (t) => {
   t.deepEqual(await check('SPF', zones), {
     status: 'WARN',
     count: 1,
-    details: `${neutral}; finds nothing and should be removed: a:gone1.test`
+    findings: [
+      neutral('a.test'),
+      {
+        code: 'SPF_VOID_LOOKUPS',
+        values: { terms: [{ term: 'a:gone1.test', domain: 'a.test' }] }
+      }
+    ]
   });
 });
 
-const conflict = 'NULL RECORD but SPF is not exactly v=spf1 -all';
+const conflict = { code: 'SPF_CONFLICTS_WITH_NULL_MX', values: {} };
 const nullMx = { 'a.test': [server('.', 0)] };
 
 test('SPF: accepts exactly -all with a null MX record', async (t) => {
   const zones = { mx: nullMx, txt: { 'a.test': [['v=spf1 -all']] } };
   t.deepEqual(await check('SPF', zones), {
     status: 'OK',
-    count: 0
+    count: 0,
+    findings: []
   });
 });
 
@@ -368,12 +464,12 @@ test('SPF: rejects anything else with a null MX record', async (t) => {
   t.deepEqual(await check('SPF', zones('v=spf1 ~all')), {
     status: 'ERROR',
     count: 0,
-    details: conflict
+    findings: [conflict]
   });
   t.deepEqual(await check('SPF', zones('v=spf1 a -all')), {
     status: 'ERROR',
     count: 1,
-    details: conflict
+    findings: [conflict]
   });
 });
 
@@ -381,7 +477,7 @@ test('SPF: rejects a missing record with a null MX record', async (t) => {
   t.deepEqual(await check('SPF', { mx: nullMx }), {
     status: 'ERROR',
     count: null,
-    details: conflict
+    findings: [conflict]
   });
 });
 
@@ -392,7 +488,8 @@ test('SPF: accepts -all with real mail servers', async (t) => {
   };
   t.deepEqual(await check('SPF', zones), {
     status: 'OK',
-    count: 0
+    count: 0,
+    findings: []
   });
 });
 
@@ -404,7 +501,8 @@ test('MX: accepts servers with an IPv4 or IPv6 address', async (t) => {
   };
   t.deepEqual(await check('MX', zones), {
     status: 'OK',
-    count: 2
+    count: 2,
+    findings: []
   });
 });
 
@@ -416,7 +514,7 @@ test('MX: names the servers without an address', async (t) => {
   t.deepEqual(await check('MX', zones), {
     status: 'ERROR',
     count: 2,
-    details: 'no address: gone.test'
+    findings: [{ code: 'MX_NO_ADDRESS', values: { servers: ['gone.test'] } }]
   });
 });
 
@@ -424,7 +522,7 @@ test('MX: accepts a null record', async (t) => {
   t.deepEqual(await check('MX', { mx: { 'a.test': [server('.', 0)] } }), {
     status: 'OK',
     count: 1,
-    details: 'NULL RECORD'
+    findings: [{ code: 'MX_NULL', values: {} }]
   });
 });
 
@@ -436,7 +534,7 @@ test('MX: rejects a null record next to a real one', async (t) => {
   t.deepEqual(await check('MX', zones), {
     status: 'ERROR',
     count: 2,
-    details: 'NULL RECORD next to others'
+    findings: [{ code: 'MX_NULL_NEXT_TO_OTHERS', values: {} }]
   });
 });
 
@@ -444,7 +542,7 @@ test('MX: rejects a domain without records', async (t) => {
   t.deepEqual(await check('MX', {}), {
     status: 'ERROR',
     count: 0,
-    details: 'NO RECORDS'
+    findings: [{ code: 'MX_NO_RECORDS', values: {} }]
   });
 });
 
@@ -453,7 +551,9 @@ test('DMARC: accepts reject and shows the policy', async (t) => {
   t.deepEqual(await check('DMARC', zones), {
     status: 'OK',
     count: 1,
-    details: 'policy is reject'
+    findings: [
+      { code: 'DMARC_POLICY', values: { policy: 'reject', domain: 'a.test' } }
+    ]
   });
 });
 
@@ -462,7 +562,12 @@ test('DMARC: warns about none', async (t) => {
   t.deepEqual(await check('DMARC', zones), {
     status: 'WARN',
     count: 1,
-    details: 'policy is none, change to quarantine or reject in due time'
+    findings: [
+      {
+        code: 'DMARC_POLICY_NONE',
+        values: { policy: 'none', domain: 'a.test' }
+      }
+    ]
   });
 });
 
@@ -470,7 +575,7 @@ test('DMARC: rejects a missing record', async (t) => {
   t.deepEqual(await check('DMARC', {}), {
     status: 'ERROR',
     count: 0,
-    details: 'NO RECORDS'
+    findings: [{ code: 'DMARC_NO_RECORD', values: {} }]
   });
 });
 
@@ -494,7 +599,12 @@ test('a failed DNS lookup is UNKNOWN, not an ERROR', async (t) => {
         domain: 'a.test',
         status: 'UNKNOWN',
         count: null,
-        details: `query ${code}`
+        findings: [
+          {
+            code: 'DNS_LOOKUP_FAILED',
+            values: { error: code, message: `query ${code}` }
+          }
+        ]
       }))
     );
   }

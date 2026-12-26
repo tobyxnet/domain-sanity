@@ -54,8 +54,10 @@ test('passes on other DNS errors', async (t) => {
 
 test('rejects more than one SPF record', async (t) => {
   const resolver = fakeResolver({ 'a.test': ['v=spf1 -all', 'v=spf1 ~all'] });
-  await t.throwsAsync(getSpfRecord('a.test', resolver), {
-    message: /has 2 SPF records/
+  const err = await t.throwsAsync(getSpfRecord('a.test', resolver));
+  t.deepEqual(err.finding, {
+    code: 'SPF_MULTIPLE_RECORDS',
+    values: { domain: 'a.test', count: 2 }
   });
 });
 
@@ -98,8 +100,10 @@ test('only the first all decides', async (t) => {
 
 test('rejects an invalid term even after an all', async (t) => {
   const resolver = fakeResolver({ 'a.test': ['v=spf1 -all includ:b.test'] });
-  await t.throwsAsync(countSpfLookups('a.test', resolver), {
-    message: 'a.test contains an invalid SPF term: includ:b.test'
+  const err = await t.throwsAsync(countSpfLookups('a.test', resolver));
+  t.deepEqual(err.finding, {
+    code: 'SPF_INVALID_TERM',
+    values: { domain: 'a.test', term: 'includ:b.test' }
   });
 });
 
@@ -115,8 +119,10 @@ test('stops at an include loop', async (t) => {
     'a.test': ['v=spf1 include:b.test -all'],
     'b.test': ['v=spf1 include:a.test -all']
   });
-  await t.throwsAsync(countSpfLookups('a.test', resolver), {
-    message: 'SPF loop: a.test -> b.test -> a.test'
+  const err = await t.throwsAsync(countSpfLookups('a.test', resolver));
+  t.deepEqual(err.finding, {
+    code: 'SPF_LOOP',
+    values: { domains: ['a.test', 'b.test', 'a.test'] }
   });
 });
 

@@ -62,16 +62,20 @@ test('rejects more than one record', async (t) => {
   const resolver = fakeResolver({
     '_dmarc.a.test': ['v=DMARC1; p=none', 'v=DMARC1; p=reject']
   });
-  await t.throwsAsync(getDmarcPolicy('a.test', resolver), {
-    message: /has 2 DMARC records/
+  const err = await t.throwsAsync(getDmarcPolicy('a.test', resolver));
+  t.deepEqual(err.finding, {
+    code: 'DMARC_MULTIPLE_RECORDS',
+    values: { domain: 'a.test', count: 2 }
   });
 });
 
 test('rejects a missing or misspelled policy', async (t) => {
   for (const record of ['v=DMARC1', 'v=DMARC1; p=rejct']) {
     const resolver = fakeResolver({ '_dmarc.a.test': [record] });
-    await t.throwsAsync(getDmarcPolicy('a.test', resolver), {
-      message: /without a valid p=/
+    const err = await t.throwsAsync(getDmarcPolicy('a.test', resolver));
+    t.deepEqual(err.finding, {
+      code: 'DMARC_INVALID_POLICY',
+      values: { domain: 'a.test' }
     });
   }
 });

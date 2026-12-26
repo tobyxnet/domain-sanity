@@ -101,6 +101,25 @@ For other programs, `--json` prints the results as a JSON list instead:
 domain-sanity --json example.com
 ```
 
+Instead of a text, each result has a list of `findings`. A finding has a `code` that stays the same even if we change our wording, and `values` that say more about it:
+
+```json
+{
+  "check": "DMARC",
+  "domain": "gmail.com",
+  "status": "WARN",
+  "count": 1,
+  "findings": [
+    {
+      "code": "DMARC_POLICY_NONE",
+      "values": { "policy": "none", "domain": "gmail.com" }
+    }
+  ]
+}
+```
+
+All codes are in [lib/findings.js](lib/findings.js).
+
 ## What it doesn't do (yet)
 
 - It only checks SPF, MX and DMARC. Other things might be next because it's Christmas.

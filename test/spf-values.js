@@ -110,11 +110,11 @@ for (const [name, terms] of Object.entries(valid)) {
 for (const [name, terms] of Object.entries(invalid)) {
   test(`rejects invalid values: ${name}`, async (t) => {
     for (const term of terms) {
-      await t.throwsAsync(
-        check(term),
-        { message: `a.test contains an invalid SPF term: ${term}` },
-        `for ${term}`
-      );
+      const err = await t.throwsAsync(check(term), undefined, `for ${term}`);
+      t.deepEqual(err.finding, {
+        code: 'SPF_INVALID_TERM',
+        values: { domain: 'a.test', term }
+      });
     }
   });
 }
