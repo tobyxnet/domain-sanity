@@ -4,17 +4,24 @@ const { checkDomain, getExitCode } = require('./lib/check');
 const { readDomains } = require('./lib/input');
 
 async function main() {
-  const input = process.argv[2];
-  if (!input) {
+  // The first two entries are node itself and this file
+  const inputs = process.argv.slice(2);
+  if (inputs.length === 0) {
     console.error(
-      'Usage: domain-sanity <domain, or file with one domain per line>'
+      'Usage: domain-sanity <domain, or file with one domain per line> [more...]'
     );
     process.exitCode = 2;
     return;
   }
 
+  // Read everything first, so a missing file is reported before any checks run
+  const domains = [];
+  for (const input of inputs) {
+    domains.push(...(await readDomains(input)));
+  }
+
   const statuses = new Set();
-  for (const domain of await readDomains(input)) {
+  for (const domain of domains) {
     for (const { status, line } of await checkDomain(domain)) {
       console.log(line);
       statuses.add(status);

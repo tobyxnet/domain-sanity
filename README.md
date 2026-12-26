@@ -26,6 +26,12 @@ Check a single domain:
 ./cli.js example.com
 ```
 
+Or several at once:
+
+```sh
+./cli.js example.com github.com
+```
+
 Or put your domains in a text file, one per line. Blank lines and lines starting with `#` are skipped. There's an example you can try:
 
 ```sh

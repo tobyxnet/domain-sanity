@@ -1,0 +1,30 @@
+const { execFile } = require('node:child_process');
+const { devNull } = require('node:os');
+const path = require('node:path');
+const process = require('node:process');
+const test = require('ava');
+
+const cli = path.join(__dirname, '..', 'cli.js');
+
+// Runs the real command and returns its exit code and error output
+function run(...args) {
+  return new Promise((resolve) => {
+    execFile(process.execPath, [cli, ...args], (err, stdout, stderr) => {
+      resolve({ code: err ? err.code : 0, stderr });
+    });
+  });
+}
+
+test('shows how to use it when there is no domain', async (t) => {
+  const { code, stderr } = await run();
+  t.is(code, 2);
+  t.regex(stderr, /^Usage:/);
+});
+
+// The first input is an empty file, so nothing is looked up and the test works
+// offline. The error proves that the second input was read too.
+test('reads every input, not only the first', async (t) => {
+  const { code, stderr } = await run(devNull, './nope.txt');
+  t.is(code, 1);
+  t.regex(stderr, /nope\.txt/);
+});
