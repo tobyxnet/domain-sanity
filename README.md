@@ -37,7 +37,7 @@ Or several at once:
 domain-sanity example.com github.com
 ```
 
-Or put your domains in a text file, one per line. Blank lines and lines starting with `#` are skipped. There's an example you can try:
+Or put your domains in a text file, one per line. Blank lines and lines starting with `#` are skipped. If a line isn't a domain, you're told which one, and nothing is checked until you fix it. There's an example you can try:
 
 ```sh
 domain-sanity domains.example.txt
@@ -111,8 +111,8 @@ The exit code is there for scripts:
 | Code | Meaning |
 | ---- | ------- |
 | 0 | All good, or only warnings |
-| 1 | At least one domain has a problem, or the file couldn't be read |
-| 2 | You forgot the domain or file, or an option is wrong |
+| 1 | At least one domain has a problem |
+| 2 | Something you typed is wrong or missing: a domain, a file or one of its lines, or an option |
 | 3 | No problems found, but some DNS lookups failed |
 
 For other programs, `--json` prints the results as a JSON list instead:

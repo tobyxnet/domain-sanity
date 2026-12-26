@@ -26,8 +26,21 @@ test('shows how to use it when there is no domain', async (t) => {
 // offline. The error proves that the second input was read too.
 test('reads every input, not only the first', async (t) => {
   const { code, stderr } = await run(devNull, './nope.txt');
-  t.is(code, 1);
+  t.is(code, 2);
   t.regex(stderr, /nope\.txt/);
+});
+
+test('reports all wrong inputs at once, before checking any', async (t) => {
+  const { code, stdout, stderr } = await run(
+    'example.com',
+    'https://a.test',
+    __dirname,
+    'evil\u001B[31m'
+  );
+  t.is(code, 2);
+  t.is(stdout, '');
+  t.is(stderr.trim().split('\n').length, 3);
+  t.false(stderr.includes('\u001B'));
 });
 
 // I decided to also output JSON, because not doing it before was not really smart.

@@ -27,7 +27,8 @@ const valid = {
     'a:b.test',
     'mx',
     'mx:_spf.b.test/24//64',
-    'a:%{d}/24'
+    'a:%{d}/24',
+    'a:me@b.test'
   ],
   'include, exists and ptr': [
     'include:b.test',

@@ -950,6 +950,25 @@ test('DMARC: rejects a missing record', async (t) => {
   });
 });
 
+test('reports an invalid name instead of looking it up', async (t) => {
+  for (const name of ['me@a.test', 'a..test', `${'x'.repeat(64)}.test`]) {
+    // Any lookup would be reported as UNKNOWN
+    const results = await checkDomain(name, brokenResolver('ETIMEOUT'));
+    t.deepEqual(
+      results.map(({ check, status, findings }) => [
+        check,
+        status,
+        findings[0].code
+      ]),
+      [
+        ['SPF', 'ERROR', 'INVALID_NAME'],
+        ['MX', 'ERROR', 'INVALID_NAME'],
+        ['DMARC', 'ERROR', 'INVALID_NAME']
+      ]
+    );
+  }
+});
+
 function brokenResolver(code) {
   const fail = async () => {
     const err = new Error(`query ${code}`);

@@ -3,7 +3,7 @@ const process = require('node:process');
 const { parseArgs } = require('node:util');
 const { checkDomain, getExitCode } = require('./lib/check');
 const { isDomainName } = require('./lib/domain-name');
-const { formatJson, formatLine } = require('./lib/format');
+const { formatJson, formatLine, hideControlCodes } = require('./lib/format');
 const { readDomains } = require('./lib/input');
 const resolver = require('./lib/resolver');
 
@@ -77,10 +77,23 @@ async function main() {
     return;
   }
 
-  // Read everything first, so a missing file is reported before any checks run
+  // Read everything first, so all wrong inputs are reported before any checks run
   const domains = [];
+  let hasWrongInput = false;
   for (const input of inputs) {
-    domains.push(...(await readDomains(input)));
+    try {
+      domains.push(...(await readDomains(input)));
+    } catch (err) {
+      hasWrongInput = true;
+      for (const line of err.message.split('\n')) {
+        console.error(hideControlCodes(line));
+      }
+    }
+  }
+
+  if (hasWrongInput) {
+    process.exitCode = 2;
+    return;
   }
 
   const results = [];
