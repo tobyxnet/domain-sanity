@@ -96,6 +96,16 @@ domain-sanity --require-include icloud.com example.com
 
 You then get an `ERROR` if the include is missing, if it comes after the `all` and is never used, or if it doesn't allow the service to send, like `-include:`. It can also be inside another included record. Use the option several times for several services.
 
+The same works for mail servers, a few examples:
+
+```sh
+domain-sanity --require-mx mx1.forwardemail.net --require-mx mx2.forwardemail.net example.com
+domain-sanity --require-mx eu1-smtp.messagingengine.com --require-mx eu2-smtp.messagingengine.com example.com
+domain-sanity --require-mx mx01.mail.icloud.com --require-mx mx02.mail.icloud.com example.com
+```
+
+Here you get an `ERROR` if one of them is missing, but also if there's any other mail server, because that one would get some of your mail.
+
 The exit code is there for scripts:
 
 | Code | Meaning |

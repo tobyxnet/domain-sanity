@@ -2,10 +2,10 @@
 const process = require('node:process');
 const { parseArgs } = require('node:util');
 const { checkDomain, getExitCode } = require('./lib/check');
+const { isDomainName } = require('./lib/domain-name');
 const { formatLine } = require('./lib/format');
 const { readDomains } = require('./lib/input');
 const resolver = require('./lib/resolver');
-const { isDomainName } = require('./lib/spf-values');
 
 // In "domain-sanity ... | head -3", head stops reading after 3 lines. That's not
 // a problem, so stop quietly. 141 is what other commands return in that case.
@@ -22,7 +22,11 @@ const USAGE = `Usage: domain-sanity [options] <domain, or file with one domain p
 Options:
   --json                      print the results as JSON
   --require-include <domain>  report an error if the SPF record doesn't include
-                              this domain. You can use it several times`;
+                              this domain
+  --require-mx <server>       report an error if this mail server is missing, or
+                              if there are others that you didn't require
+
+You can use --require-include and --require-mx several times.`;
 
 // Splits what was typed into options and inputs. It throws an error if there's
 // an option we don't know, or one without a valid value.
@@ -30,18 +34,27 @@ function readArguments() {
   const { values, positionals } = parseArgs({
     options: {
       json: { type: 'boolean', default: false },
-      'require-include': { type: 'string', multiple: true, default: [] }
+      'require-include': { type: 'string', multiple: true, default: [] },
+      'require-mx': { type: 'string', multiple: true, default: [] }
     },
     allowPositionals: true
   });
 
-  const requiredIncludes = values['require-include'];
-  const invalid = requiredIncludes.find((include) => !isDomainName(include));
-  if (invalid !== undefined) {
-    throw new Error(`--require-include needs a domain, not "${invalid}"`);
+  for (const name of ['require-include', 'require-mx']) {
+    const invalid = values[name].find((value) => !isDomainName(value));
+    if (invalid !== undefined) {
+      throw new Error(`--${name} needs a domain, not "${invalid}"`);
+    }
   }
 
-  return { json: values.json, requiredIncludes, inputs: positionals };
+  return {
+    json: values.json,
+    requirements: {
+      requiredIncludes: values['require-include'],
+      requiredMx: values['require-mx']
+    },
+    inputs: positionals
+  };
 }
 
 function showUsage(problem) {
@@ -58,7 +71,7 @@ async function main() {
     return;
   }
 
-  const { json, requiredIncludes, inputs } = options;
+  const { json, requirements, inputs } = options;
   if (inputs.length === 0) {
     showUsage();
     return;
@@ -74,7 +87,7 @@ async function main() {
 
   const statuses = new Set();
   for (const domain of domains) {
-    const found = await checkDomain(domain, resolver, { requiredIncludes });
+    const found = await checkDomain(domain, resolver, requirements);
     for (const result of found) {
       results.push(result);
       if (!json) {

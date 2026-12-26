@@ -57,7 +57,8 @@ test('explains the usage after a wrong option', async (t) => {
   for (const args of [
     ['--jsn', devNull],
     [devNull, '--require-include'],
-    ['--require-include', 'include:b.test', devNull]
+    ['--require-include', 'include:b.test', devNull],
+    ['--require-mx', '192.0.2.1', devNull]
   ]) {
     const { code, stderr } = await run(...args);
     t.is(code, 2);
@@ -65,11 +66,13 @@ test('explains the usage after a wrong option', async (t) => {
   }
 });
 
-test('accepts several required includes', async (t) => {
+test('accepts several requirements', async (t) => {
   const { code, stderr } = await run(
     '--require-include',
     'b.test',
     '--require-include=c.test',
+    '--require-mx',
+    'mx.test',
     devNull
   );
   t.is(stderr, '');

@@ -536,11 +536,17 @@ test('SPF: reports a missing include next to other problems', async (t) => {
   t.is(over.findings[1].code, 'SPF_REQUIRED_INCLUDE_MISSING');
 });
 
-test('a required include has to be a domain', async (t) => {
-  const options = { requiredIncludes: ['include:need.test'] };
-  await t.throwsAsync(checkDomain('a.test', fakeResolver({}), options), {
-    instanceOf: TypeError
-  });
+test('a requirement has to be a domain', async (t) => {
+  for (const options of [
+    { requiredIncludes: ['include:need.test'] },
+    { requiredIncludes: ['%{d}.test'] },
+    { requiredMx: ['10 mx.test'] },
+    { requiredMx: ['192.0.2.1'] }
+  ]) {
+    await t.throwsAsync(checkDomain('a.test', fakeResolver({}), options), {
+      instanceOf: TypeError
+    });
+  }
 });
 
 const conflict = { code: 'SPF_CONFLICTS_WITH_NULL_MX', values: {} };
@@ -642,6 +648,80 @@ test('MX: rejects a domain without records', async (t) => {
     status: 'ERROR',
     count: 0,
     findings: [{ code: 'MX_NO_RECORDS', values: {} }]
+  });
+});
+
+// Requires mx1.test and mx2.test. Every mail server has an address.
+const checkRequiredMx = (...servers) =>
+  check(
+    'MX',
+    {
+      mx: servers.length > 0 ? { 'a.test': servers.map((s) => server(s)) } : {},
+      a: Object.fromEntries(servers.map((s) => [s, ['192.0.2.1']]))
+    },
+    { requiredMx: ['mx1.test', 'mx2.test'] }
+  );
+
+const missing = (...servers) => ({
+  code: 'MX_REQUIRED_MISSING',
+  values: { servers }
+});
+const others = (...servers) => ({
+  code: 'MX_OTHER_SERVERS',
+  values: { servers }
+});
+
+test('MX: accepts exactly the required servers', async (t) => {
+  for (const servers of [
+    ['mx1.test', 'mx2.test'],
+    ['MX2.test.', 'mx1.test']
+  ]) {
+    t.deepEqual(await checkRequiredMx(...servers), {
+      status: 'OK',
+      count: 2,
+      findings: []
+    });
+  }
+});
+
+test('MX: reports missing and other servers', async (t) => {
+  for (const [servers, findings] of [
+    [['mx1.test'], [missing('mx2.test')]],
+    [['mx1.test', 'mx2.test', 'old.test'], [others('old.test')]],
+    [
+      ['old.test', 'mx2.test'],
+      [missing('mx1.test'), others('old.test')]
+    ]
+  ]) {
+    t.deepEqual(await checkRequiredMx(...servers), {
+      status: 'ERROR',
+      count: servers.length,
+      findings
+    });
+  }
+});
+
+test('MX: required servers next to no records or a null record', async (t) => {
+  const both = missing('mx1.test', 'mx2.test');
+  t.deepEqual(await checkRequiredMx(), {
+    status: 'ERROR',
+    count: 0,
+    findings: [{ code: 'MX_NO_RECORDS', values: {} }, both]
+  });
+  t.deepEqual(await checkRequiredMx('.'), {
+    status: 'ERROR',
+    count: 1,
+    findings: [{ code: 'MX_NULL', values: {} }, both]
+  });
+});
+
+test('MX: reports a required server without an address', async (t) => {
+  const zones = { mx: { 'a.test': [server('mx1.test')] } };
+  const options = { requiredMx: ['mx1.test'] };
+  t.deepEqual(await check('MX', zones, options), {
+    status: 'ERROR',
+    count: 1,
+    findings: [{ code: 'MX_NO_ADDRESS', values: { servers: ['mx1.test'] } }]
   });
 });
 
