@@ -3,7 +3,7 @@ const process = require('node:process');
 const { parseArgs } = require('node:util');
 const { checkDomain, getExitCode } = require('./lib/check');
 const { isDomainName } = require('./lib/domain-name');
-const { formatLine } = require('./lib/format');
+const { formatJson, formatLine } = require('./lib/format');
 const { readDomains } = require('./lib/input');
 const resolver = require('./lib/resolver');
 
@@ -99,7 +99,7 @@ async function main() {
   }
 
   if (json) {
-    console.log(JSON.stringify(results, null, 2));
+    console.log(formatJson(results));
   }
 
   process.exitCode = getExitCode(statuses);

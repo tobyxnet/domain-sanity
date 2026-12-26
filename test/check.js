@@ -72,6 +72,57 @@ test('returns one result per check, with its name and the domain', async (t) => 
   ]);
 });
 
+// A hostile DNS server can answer differently each time. The first record is
+// harmless, and the later ones would lead us around in circles.
+test('does not get stuck when a record changes during the check', async (t) => {
+  let lookups = 0;
+  const resolver = {
+    ...fakeResolver({}),
+    async resolveTxt(name) {
+      lookups += 1;
+      // Without this, a broken check would run forever
+      if (lookups > 100) {
+        throw new Error('too many lookups');
+      }
+
+      return name === 'a.test' && lookups === 1
+        ? [['v=spf1 -all']]
+        : [['v=spf1 include:a.test -all']];
+    }
+  };
+  const [spf] = await checkDomain('a.test', resolver);
+  t.is(spf.status, 'OK');
+  t.is(spf.count, 0);
+});
+
+test('looks up each name only once per check', async (t) => {
+  const asked = [];
+  const zones = fakeResolver({
+    txt: {
+      'a.test': [['v=spf1 include:b.test include:B.test. mx ~all']],
+      'b.test': [['v=spf1 a:gone.test ~all']]
+    },
+    mx: { 'a.test': [server('good.test')] },
+    a: { 'good.test': ['192.0.2.1'] }
+  });
+  const resolver = {};
+  for (const method of Object.keys(zones)) {
+    resolver[method] = (name) => {
+      asked.push(`${method} ${name}`);
+      return zones[method](name);
+    };
+  }
+
+  await checkDomain('a.test', resolver);
+  t.true(asked.includes('resolve4 gone.test'));
+  t.deepEqual(asked, [...new Set(asked)]);
+
+  // The next check starts fresh, so it notices when a record was changed
+  const before = asked.length;
+  await checkDomain('a.test', resolver);
+  t.is(asked.length, before * 2);
+});
+
 test('SPF: accepts 10 lookups and flags 11', async (t) => {
   const spf = (count) => ({
     a: { 'a.test': ['192.0.2.1'] },
