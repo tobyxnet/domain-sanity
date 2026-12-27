@@ -104,6 +104,7 @@ domain-sanity --require-include icloud.com --require-mx mx01.mail.icloud.com --r
 | Has `+all`, just `all`, or something like `ip4:0.0.0.0/0` | `ERROR` | It lets anyone send as your domain |
 | Has a misspelled term like `includ:`, an invalid value like `ip4:1.2.3`, or a second `redirect=` | `ERROR` | It makes the whole record invalid |
 | Has `?all`, or neither an `all` nor a `redirect=` | `WARN` | It has no opinion on senders it doesn't list, so it hardly protects you. Change it to `~all` or `-all` |
+| Has a `?` in front of something that matches everyone, like `?include:` of a domain with `+all` | `WARN` | Mail servers stop there and never reach your `-all`. Remove it |
 | Has 1 or 2 terms that find nothing, like `a:old.example` | `WARN` | If the name can be registered again, someone else could take it and send as your domain. Remove it |
 | Has more than 2 of those | `ERROR` | Mail servers may then reject the whole record |
 

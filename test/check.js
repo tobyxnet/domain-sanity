@@ -273,7 +273,7 @@ test('SPF: rejects +all in an included record', async (t) => {
 test('SPF: accepts +all behind an include that lets nobody in', async (t) => {
   // The sign decides what happens when the other record says yes. That also
   // goes for everything the other record includes.
-  for (const sign of ['-', '~', '?']) {
+  for (const sign of ['-', '~']) {
     for (const [target, count] of [
       ['open.test', 1],
       ['nested.test', 2]
@@ -291,6 +291,67 @@ test('SPF: accepts +all behind an include that lets nobody in', async (t) => {
         findings: []
       });
     }
+  }
+});
+
+test('SPF: warns about a term that gives no opinion on anyone', async (t) => {
+  // These match every sender (the last one every IPv4 sender), so the -all after
+  // them is never reached
+  for (const [term, count] of [
+    ['?include:open.test', 1],
+    ['?include:nested.test', 2],
+    ['?ip4:0.0.0.0/0', 0]
+  ]) {
+    const zones = {
+      txt: {
+        'a.test': [[`v=spf1 ${term} -all`]],
+        'nested.test': [['v=spf1 include:open.test -all']],
+        'open.test': [['v=spf1 +all']]
+      }
+    };
+    t.deepEqual(await check('SPF', zones), {
+      status: 'WARN',
+      count,
+      findings: [
+        { code: 'SPF_NEUTRAL_TERM', values: { domain: 'a.test', term } }
+      ]
+    });
+  }
+});
+
+test('SPF: finds such a term behind a redirect', async (t) => {
+  const zones = {
+    txt: {
+      'a.test': [['v=spf1 redirect=b.test']],
+      'b.test': [['v=spf1 ?include:c.test -all']],
+      'c.test': [['v=spf1 redirect=open.test']],
+      'open.test': [['v=spf1 +all']]
+    }
+  };
+  const { status, findings } = await check('SPF', zones);
+  t.is(status, 'WARN');
+  t.deepEqual(findings, [
+    {
+      code: 'SPF_NEUTRAL_TERM',
+      values: { domain: 'b.test', term: '?include:c.test' }
+    }
+  ]);
+});
+
+test('SPF: accepts a ? in front of something that does not match everyone', async (t) => {
+  // In the second one, b.test only matches everyone after it already said no
+  for (const record of ['v=spf1 ip4:192.0.2.1 -all', 'v=spf1 -all +all']) {
+    const zones = {
+      txt: {
+        'a.test': [['v=spf1 ?include:b.test -all']],
+        'b.test': [[record]]
+      }
+    };
+    t.deepEqual(await check('SPF', zones), {
+      status: 'OK',
+      count: 1,
+      findings: []
+    });
   }
 });
 
