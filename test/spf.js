@@ -1,5 +1,10 @@
 const test = require('ava');
-const { getSpfRecord, getSpfCosts, sumLookups } = require('../lib/spf');
+const {
+  getSpfRecord,
+  getSpfCosts,
+  isDenyAll,
+  sumLookups
+} = require('../lib/spf');
 
 async function countSpfLookups(domain, resolver) {
   return sumLookups(await getSpfCosts(domain, resolver));
@@ -105,6 +110,43 @@ test('rejects an invalid term even after an all', async (t) => {
     code: 'SPF_INVALID_TERM',
     values: { domain: 'a.test', term: 'includ:b.test' }
   });
+});
+
+// They look like a space, but servers see one long term that makes no sense. The
+// characters are a tab, a line break and a non-breaking space.
+for (const [name, char] of [
+  ['tab', '\t'],
+  ['line break', '\n'],
+  ['non-breaking space', '\u00A0']
+]) {
+  test(`rejects a ${name} between two terms`, async (t) => {
+    for (const first of ['ip4:192.0.2.1', 'foo=bar']) {
+      const resolver = fakeResolver({
+        'a.test': [`v=spf1 ${first}${char}mx -all`]
+      });
+      const err = await t.throwsAsync(countSpfLookups('a.test', resolver));
+      t.deepEqual(err.finding, {
+        code: 'SPF_INVALID_TERM',
+        values: { domain: 'a.test', term: `${first}${char}mx` }
+      });
+    }
+  });
+
+  test(`does not accept a ${name} after v=spf1`, async (t) => {
+    const resolver = fakeResolver({ 'a.test': [`v=spf1${char}-all`] });
+    t.is(await getSpfRecord('a.test', resolver), null);
+  });
+
+  test(`a ${name} is not part of a plain -all`, (t) => {
+    t.false(isDenyAll(`v=spf1 ${char}-all`));
+    t.false(isDenyAll(`v=spf1 -all${char}`));
+  });
+}
+
+test('accepts several spaces, also at the end', async (t) => {
+  const resolver = fakeResolver({ 'a.test': ['v=spf1  mx   -all  '] });
+  t.is(await countSpfLookups('a.test', resolver), 1);
+  t.true(isDenyAll('v=spf1  -all  '));
 });
 
 test('counts an include with a macro without following it', async (t) => {
