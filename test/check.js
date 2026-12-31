@@ -1066,6 +1066,85 @@ test('a failed DNS lookup is UNKNOWN, not an ERROR', async (t) => {
   }
 });
 
+// Like fakeResolver, but the lookup for the address of slow.test fails
+function slowResolver(zones) {
+  const resolver = fakeResolver(zones);
+  const { resolve4 } = resolver;
+  resolver.resolve4 = (name) =>
+    name === 'slow.test'
+      ? brokenResolver('ETIMEOUT').resolve4()
+      : resolve4(name);
+  return resolver;
+}
+
+const timeout = {
+  code: 'DNS_LOOKUP_FAILED',
+  values: { error: 'ETIMEOUT', message: 'query ETIMEOUT' }
+};
+
+test('SPF: a failed lookup does not hide a missing include', async (t) => {
+  const resolver = slowResolver({
+    txt: { 'a.test': [['v=spf1 a:slow.test -all']] }
+  });
+  const [spf] = await checkDomain('a.test', resolver, {
+    requiredIncludes: ['need.test']
+  });
+  t.deepEqual(spf, {
+    check: 'SPF',
+    domain: 'a.test',
+    status: 'ERROR',
+    count: 1,
+    findings: [
+      {
+        code: 'SPF_REQUIRED_INCLUDE_MISSING',
+        values: { domain: 'a.test', include: 'need.test' }
+      },
+      timeout
+    ]
+  });
+});
+
+test('MX: a failed lookup does not hide missing and other servers', async (t) => {
+  const resolver = slowResolver({ mx: { 'a.test': [server('slow.test')] } });
+  const [, mx] = await checkDomain('a.test', resolver, {
+    requiredMx: ['mx1.test']
+  });
+  t.deepEqual(mx, {
+    check: 'MX',
+    domain: 'a.test',
+    status: 'ERROR',
+    count: 1,
+    findings: [missing('mx1.test'), others('slow.test'), timeout]
+  });
+});
+
+test('MX: a failed lookup does not hide a server without an address', async (t) => {
+  for (const servers of [
+    ['slow.test', 'gone.test'],
+    ['gone.test', 'slow.test']
+  ]) {
+    const resolver = slowResolver({
+      mx: { 'a.test': servers.map((name) => server(name)) }
+    });
+    const [, mx] = await checkDomain('a.test', resolver);
+    t.is(mx.status, 'ERROR');
+    t.deepEqual(mx.findings, [
+      { code: 'MX_NO_ADDRESS', values: { servers: ['gone.test'] } },
+      timeout
+    ]);
+  }
+});
+
+test('MX: a failed lookup without other problems is UNKNOWN', async (t) => {
+  const resolver = slowResolver({
+    mx: { 'a.test': [server('slow.test'), server('good.test')] },
+    a: { 'good.test': ['192.0.2.1'] }
+  });
+  const [, mx] = await checkDomain('a.test', resolver);
+  t.is(mx.status, 'UNKNOWN');
+  t.deepEqual(mx.findings, [timeout]);
+});
+
 test('an invalid name is an ERROR', async (t) => {
   const results = await checkDomain('a..test', brokenResolver('EBADNAME'));
   t.true(results.every((result) => result.status === 'ERROR'));
